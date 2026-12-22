@@ -2,7 +2,7 @@
 
 ## 1.0.1
 
-公園獨立同步首次發布 [f785bd3](https://github.com/Lily09-project/CityScope/commit/f785bd34e3b29255d7b598f53b5f627ed84d1cc1)，擷取時間 2026-12-22 19:35:09（臺北）。排程模式成功讀取 811 筆已清理點位。cloud runner 強制直連仍可能失敗，週期內不重複連線。
+公園獨立同步首次發布 [f785bd3](https://github.com/Lily09-project/CityScope/commit/f785bd34e3b29255d7b598f53b5f627ed84d1cc1)，擷取時間 2026-12-22 19:35:09（臺北）。手動更新成功讀取 811 筆已清理點位。雲端強制直連仍可能失敗。[整合驗證](https://github.com/Lily09-project/CityScope/actions/runs/51047698096) 已讀取 19:37:29 的新版公園資料，與 park-data 提交 3681a7a 的 811 筆內容逐一相符。
 
 2026-12-22 19:30（臺北）本機由官方 API 取得 812 筆公園資料，採用 811 筆。7 項 Python 測試含輸出欄位限制、連線中斷、第二次成功、七日邊界、拒絕過期與缺列快照。7 項 TypeScript 測試通過。雲端每次是否直接更新以 [Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml) 的 Park layer 紀錄為準。
 
@@ -15,9 +15,9 @@
 | pipeline.py | 12 區、來源列數及異常比例，公開快照以暫存檔完整寫入後替換 |
 | Pages | 部署後檢查 version.txt 與提交一致。可用 node scripts/smoke.mjs https://lily09-project.github.io/CityScope/ 複驗 |
 
-v0.1.0 的四項核心測試通過。[首次部署紀錄](https://github.com/Lily09-project/CityScope/actions/runs/51017567873)使用儲存庫快照。正式站已通過桌機與手機尺寸的 Chrome 操作測試。每日排程更新另依各次工作紀錄判定。
+v0.1.0 的四項核心測試通過。[首次部署紀錄](https://github.com/Lily09-project/CityScope/actions/runs/51017567873)使用儲存庫快照。正式站已通過桌機與手機尺寸的 Chrome 操作測試。
 
-主分支推送使用已提交的快照。手動與排程執行會抓取新資料，僅更新部署產物。更新後若需要保留特定日期的快照，請另存公開 JSON 和雜湊。回退時以已驗證的程式與快照建立還原提交，通過測試再部署。
+主分支推送使用已提交的快照。手動執行會抓取新資料，僅更新部署產物。更新後若需要保留特定日期的快照，請另存公開 JSON 和雜湊。回退時以已驗證的程式與快照建立還原提交，通過測試再部署。
 
 發行前另需驗證實機效能、跨期交易修正、手動回退與資料覆蓋。每次修改應同步 README、方法、測試與截圖，詳細規則見企劃第 11 章。
 

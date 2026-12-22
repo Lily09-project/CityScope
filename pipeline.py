@@ -257,7 +257,7 @@ def restore_parks(snapshot, previous):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--offline",action="store_true")
-    parser.add_argument("--scheduled", action="store_true")
+    parser.add_argument("--reuse-parks", action="store_true")
     parser.add_argument("--published", action="store_true")
     args=parser.parse_args()
     LOCAL.mkdir(parents=True,exist_ok=True)
@@ -280,7 +280,13 @@ def main():
                     previous=candidate
             except (requests.RequestException, ValueError):
                 print(source,"unavailable, keeping validated baseline")
-    reuse=bool(previous and args.scheduled and not args.offline and not park_due(previous,now))
+        local_feed=Path(".local/park-source/parks.json")
+        if local_feed.is_file():
+            candidate=newest_layer(previous,json.loads(local_feed.read_text(encoding="utf8")),now)
+            if candidate is not previous:
+                print("Newer verified park layer from checkout",park_time(candidate))
+                previous=candidate
+    reuse=bool(previous and args.reuse_parks and not args.offline and not park_due(previous,now))
     if reuse:
         del urls["parks"]
     for period in periods:
@@ -304,7 +310,7 @@ def main():
         if not reuse:
             snapshot["retained"]=["parks"]
             print("::warning::Park refresh failed. Last successful fetch",park_time(previous))
-    print("Park layer", "weekly cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
+    print("Park layer", "verified cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
     snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
     snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]
     print("Snapshot",snapshot["revision"],flush=True)

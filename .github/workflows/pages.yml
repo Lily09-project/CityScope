@@ -6,11 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       force_parks:
-        description: Refresh parks before the weekly deadline
+        description: Force a direct park API request instead of reusing recent data
         type: boolean
         default: false
-  schedule:
-    - cron: '17 22 * * *'
 permissions:
   contents: read
 concurrency:
@@ -34,10 +32,18 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+      - name: Read the latest verified park branch
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        continue-on-error: true
+        with:
+          ref: park-data
+          path: .local/park-source
+          persist-credentials: false
       - name: Refresh public snapshot
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          python pipeline.py --published ${{ !inputs.force_parks && '--scheduled' || '' }}
+          python pipeline.py --published ${{ !inputs.force_parks && '--reuse-parks' || '' }}
       - run: pnpm test
       - run: pnpm build
       - name: Select test browser

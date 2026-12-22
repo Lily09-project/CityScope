@@ -62,7 +62,7 @@ pnpm dev
 
 ## 資料更新與測試
 
-公園圖層由[同步工具](sync_parks.py)每週獨立更新。每日批次比較 [park-data](https://github.com/Lily09-project/CityScope/blob/park-data/parks.json)、正式站與儲存庫，採用通過驗證且時間最新的公園圖層。滿七日後嘗試直接下載，連線失敗時保留原始日期並提示。其他來源異常或格式錯誤會中止發布。資料頁可用快照識別碼核對同一程式版本下的不同資料批次。
+公園圖層由[同步工具](sync_parks.py)手動更新。執行更新時比較 [park-data](https://github.com/Lily09-project/CityScope/blob/park-data/parks.json)、正式站與儲存庫，採用通過驗證且時間最新的公園圖層。滿七日後嘗試直接下載，連線失敗時保留原始日期並提示。其他來源異常或格式錯誤會中止發布。資料頁可用快照識別碼核對同一程式版本下的不同資料批次。
 
 ```sh
 pnpm test
@@ -79,7 +79,7 @@ python -m unittest discover -s tests
 python pipeline.py
 ```
 
-原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。排程於每日臺北時間 06:17 觸發，實際完成時間依排程及資料源狀態而定。失敗時保留最後成功部署。
+原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。沒有定時排程。手動執行方式見[維運說明](docs/GITHUB_PAGES.md)。失敗時保留最後成功部署。
 
 ## 文件索引
 
