@@ -1,0 +1,839 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  MapPinned,
+  Map as MapIcon,
+  ChartNoAxesColumn,
+  Database,
+  Search,
+  Plus,
+  TrainFront,
+  Bike,
+  Trees,
+  Utensils,
+  ArrowRight,
+  ArrowLeft,
+  SlidersHorizontal,
+  X,
+  Download,
+  Link2,
+  MapPin,
+  ChevronDown,
+} from "lucide-react";
+import {
+  prepare,
+  compare,
+  priceScore,
+  sensitivity,
+  labels,
+  presets,
+  project,
+  district,
+  unproject,
+} from "./model.ts";
+import type { Place, XY, Data, Details, Score } from "./model.ts";
+import { MapPanel, palette } from "./Map.tsx";
+import "./style.css";
+
+const root = createRoot(document.getElementById("root")!);
+const letter = (i: number) => String.fromCharCode(65 + i);
+const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法"];
+const routes = ["/", "/compare", "/areas", "/data"];
+const symbols = [TrainFront, Bike, Trees, Utensils];
+const clean = (s: string) =>
+  s
+    .trim()
+    .normalize("NFKC")
+    .replaceAll("台", "臺")
+    .replaceAll(" ", "")
+    .toLowerCase();
+const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
+const route = () =>
+  Math.max(0, routes.indexOf(location.hash.slice(1).split("?")[0]));
+const go = (i: number) => {
+  location.hash = routes[i];
+};
+const raw = (d: Details) => [
+  ...d.stations.map((s) =>
+    s.partial
+      ? "涵蓋不足"
+      : s.nearest
+        ? Math.round(s.d) + " m"
+        : "超過 " + s.max + " m",
+  ),
+  d.edge < 504 ? "涵蓋不足" : "約 " + d.estimate + " 處",
+];
+function boot(data: Data) {
+  if (
+    data.schema !== 1 ||
+    data.model !== "1.0" ||
+    Object.keys(data.areas).length !== 12 ||
+    !data.food.length
+  )
+    throw Error("無效快照");
+  const { points, inspect } = prepare(data);
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const shared = points
+    .filter((p) => params.getAll("p").includes(p.id))
+    .sort(
+      (a, b) =>
+        params.getAll("p").indexOf(a.id) - params.getAll("p").indexOf(b.id),
+    )
+    .slice(0, 4);
+  const weights = params.get("w")?.split(",").map(Number);
+  const initial =
+    weights?.length === 5 &&
+    weights.every((x) => Number.isFinite(x) && x >= 0 && x <= 100)
+      ? weights
+      : presets["均衡"];
+  const areaNames = new Map(points.map((p) => [p.id, district(data, p.xy)]));
+  const suggested = ["大安森林公園", "中山站出口1"]
+    .map((s) => points.find((p) => p.name === s)!)
+    .filter(Boolean);
+  const start = shared.length
+    ? shared
+    : suggested.length === 2
+      ? suggested
+      : points.slice(0, 2);
+  const date = data.checked.slice(0, 10);
+  const dormant = Date.now() - Date.parse(data.checked) > 2 * 86400000;
+  function App() {
+    const [page, setPage] = useState(route);
+    const [list, setList] = useState<Details[]>(() => start.map(inspect));
+    const [active, setActive] = useState(0);
+    const [query, setQuery] = useState("");
+    const [searching, search] = useState(false);
+    const [prefs, setPrefs] = useState(initial);
+    const [mode, setMode] = useState("僅比較周邊");
+    const [money, setMoney] = useState<Record<string, number>>({});
+    const [budget, setBudget] = useState(20000);
+    const [strict, setStrict] = useState(false);
+    const [limit, setLimit] = useState(0);
+    const [message, setMessage] = useState(
+      params.has("p")
+        ? params.get("v") !== data.checked
+          ? "分享資料已更新，以下使用目前快照重新計算。"
+          : "已載入公開地標與權重，未含私人價格。"
+        : "",
+    );
+    const [replace, setReplace] = useState<Place | null>(null);
+    const [pickArea, setArea] = useState("大安區");
+    const [grid, setGrid] = useState(false);
+    useEffect(() => {
+      const change = () => {
+        setPage(route());
+        search(false);
+        window.scrollTo(0, 0);
+      };
+      window.addEventListener("hashchange", change);
+      return () => window.removeEventListener("hashchange", change);
+    }, []);
+    const d = list[active],
+      priced = mode !== "僅比較周邊";
+    const effective = prefs.map((w, i) => (i || priced ? w : 0));
+    const scores = list.map((l) => [
+      priceScore(money[l.p.id], budget),
+      ...l.values,
+    ]);
+    const flags = list.map((l) => {
+      if (strict && priced && money[l.p.id] > budget) return "超出預算";
+      if (limit && l.stations[0].partial) return "待確認";
+      if (limit && l.stations[0].d > limit) return "超出距離";
+      if (priced && !(money[l.p.id] > 0 && budget > 0)) return "待補價格";
+      return "";
+    });
+    const included = list.map((_, i) => i).filter((i) => !flags[i]);
+    const eligible = included.map((i) => scores[i]);
+    const comparison = compare(eligible, effective);
+    const ranked = comparison.valid && included.length > 1;
+    const changes = sensitivity(eligible, effective);
+    const diff = ranked ? comparison.totals[0]! - comparison.totals[1]! : 0;
+    const bounds = included.map((idx, j) => {
+      const detail = list[idx];
+      const total = comparison.totals[j] ?? 0;
+      const base = total - comparison.contributions[j][4];
+      return [detail.low, detail.high].map(
+        (n) => base + comparison.normalized[4] * Math.min(100, n * 5),
+      );
+    });
+    const overlap = bounds.some(([lo, hi], i) =>
+      bounds.some(
+        ([low, high], j) =>
+          j > i && lo <= high && low <= hi && (hi > lo || high > low),
+      ),
+    );
+    const results = points
+      .filter(
+        (p) =>
+          !query ||
+          clean(p.name).includes(clean(query)) ||
+          clean(query) === districtIfName(p),
+      )
+      .slice(0, 30);
+    function districtIfName(p: Place) {
+      return Object.hasOwn(data.areas, clean(query)) ? areaNames.get(p.id) : "";
+    }
+    function select(p: Place) {
+      const known = list.findIndex((l) => l.p.id === p.id);
+      if (known >= 0) setActive(known);
+      else {
+        if (!district(data, p.xy)) {
+          setMessage("這個位置超出臺北市涵蓋範圍，請重新選點。");
+          return;
+        }
+        if (list.length === 4) {
+          setReplace(p);
+          search(false);
+          return;
+        }
+        setList([...list, inspect(p)]);
+        setActive(list.length);
+      }
+      search(false);
+      setQuery("");
+      go(0);
+    }
+    function remove(i: number) {
+      setList(list.filter((_, j) => j !== i));
+      setActive(0);
+      setMoney((previous) => {
+        const next = { ...previous };
+        delete next[list[i].p.id];
+        return next;
+      });
+    }
+    function custom(ll: XY) {
+      const xy = project(ll);
+      select({
+        id: "custom" + ll.join(","),
+        xy,
+        ll,
+        kind: "pin",
+        name: (district(data, xy) ?? "") + "自訂位置",
+      });
+    }
+    function share() {
+      const url = new URL(location.href);
+      const s = new URLSearchParams();
+      const safe = list.filter((l) => l.p.kind !== "pin");
+      if (safe.length < 2) {
+        setMessage("分享至少需要兩個公開地標。自訂位置與金額只留在本機。");
+        return;
+      }
+      safe.forEach((l) => s.append("p", l.p.id));
+      s.set("w", prefs.join(","));
+      s.set("v", data.checked);
+      url.hash = "/compare?" + s;
+      if (
+        window.confirm(
+          "僅分享公開地標和權重。將略過自訂位置、價格與硬條件，並重新計算周邊分數。",
+        )
+      ) {
+        navigator.clipboard
+          .writeText(url.href)
+          .then(() => setMessage("已複製比較連結。"))
+          .catch(() => window.prompt("複製分享連結", url.href));
+      }
+    }
+    function exportCsv() {
+      const csv = [
+        [
+          "地點",
+          "行政區",
+          ...labels.slice(1),
+          "周邊分數",
+          "快照日期",
+          "模型",
+          "周邊權重",
+        ],
+      ];
+      const result = compare(
+        list.map((l) => [null, ...l.values]),
+        [0, ...prefs.slice(1)],
+      );
+      list.forEach((l, i) =>
+        csv.push([
+          l.p.kind === "pin" ? "私人位置 " + letter(i) : l.p.name,
+          l.area || "",
+          ...raw(l),
+          scoreText(result.totals[i]),
+          date,
+          data.model,
+          prefs.slice(1).join("/"),
+        ]),
+      );
+      const text = csv
+        .map((r) =>
+          r
+            .map(
+              (x) =>
+                '"' + x.replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"',
+            )
+            .join(","),
+        )
+        .join("\n");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["\ufeff" + text]));
+      link.download = "CityScope-" + date + ".csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    }
+    const picker = (
+      <div className="picker">
+        <Search />
+        <input
+          aria-label="搜尋地點"
+          placeholder="搜尋捷運站、公園、行政區…"
+          value={query}
+          onFocus={() => search(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") search(false);
+            if (e.key === "Enter" && results[0]) select(results[0]);
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            search(true);
+          }}
+        />
+        {searching && (
+          <>
+            <button aria-label="關閉搜尋" onClick={() => search(false)}>
+              <X />
+            </button>
+            <div className="results">
+              {!results.length && <p>沒有符合的地標，可改用地圖落點。</p>}
+              {results.map((p) => (
+                <button key={p.id} onClick={() => select(p)}>
+                  <MapPin />
+                  {p.name}
+                  <Plus />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    );
+    const switcher = (
+      <div className="switcher">
+        {list.map((l, i) => (
+          <div key={l.p.id} className={active === i ? "chosen" : ""}>
+            <button onClick={() => setActive(i)}>
+              <b style={{ background: palette[i] }}>{letter(i)}</b>
+              {l.p.name}
+            </button>
+            {list.length > 1 && (
+              <button aria-label={"移除" + l.p.name} onClick={() => remove(i)}>
+                <X />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+    return (
+      <>
+        <header>
+          <a className="logo" href="#/">
+            <MapPinned />
+            CityScope
+          </a>
+          <nav>
+            {tabs.map((title, i) => {
+              const Icon = [MapIcon, ChartNoAxesColumn, MapPin, Database][i];
+              return (
+                <a
+                  href={"#" + routes[i]}
+                  key={title}
+                  className={page === i ? "here" : ""}
+                >
+                  <Icon />
+                  {title}
+                  {i === 1 && <em>{list.length}</em>}
+                </a>
+              );
+            })}
+          </nav>
+          <a href="#/data" className="date">
+            臺北市　·　快照 {date}
+            {dormant ? "（待更新）" : ""}
+          </a>
+        </header>
+        {message && (
+          <button className="message" onClick={() => setMessage("")}>
+            {message}
+            <X />
+          </button>
+        )}
+        {replace && (
+          <div className="shade">
+            <section className="card">
+              <h2>選擇要替換的地點</h2>
+              {list.map((l, i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    setList(
+                      list.map((v, j) => (j === i ? inspect(replace) : v)),
+                    );
+                    setActive(i);
+                    setReplace(null);
+                    go(0);
+                  }}
+                >
+                  {letter(i)}　{l.p.name}
+                </button>
+              ))}
+              <button onClick={() => setReplace(null)}>取消</button>
+            </section>
+          </div>
+        )}
+        {page === 0 ? (
+          <div className="explore">
+            <aside>
+              <div className="heading">
+                <h1>探索生活圈</h1>
+                <p>搜尋地標或點選地圖，最多比較 4 個位置。</p>
+              </div>
+              {picker}
+              {switcher}
+              <div className="place">
+                <small>
+                  {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
+                </small>
+                <h2>{d.p.name}</h2>
+                {d.edge < 1504 && <p>鄰近市界，部分範圍可能超出資料涵蓋。</p>}
+                {symbols.map((Icon, i) => {
+                  const s = d.stations[i];
+                  return (
+                    <div className={"metric m" + i} key={i}>
+                      <span>
+                        <Icon />
+                      </span>
+                      <div>
+                        <strong>{labels[i + 1]}</strong>
+                        <small>
+                          {s
+                            ? (s.nearest?.name ?? "搜尋半徑 " + s.max + " m") +
+                              (s.nearest?.enabled === false
+                                ? "（快照停用）"
+                                : "")
+                            : "500 m 半徑 · 估計 " +
+                              d.low +
+                              "～" +
+                              d.high +
+                              " 處"}
+                        </small>
+                      </div>
+                      <b>{raw(d)[i]}</b>
+                    </div>
+                  );
+                })}
+                <small>直線距離 · 公園採代表點 · 登記地點可能未營業</small>
+                <details>
+                  <summary>
+                    行政區住宅成交行情 <ChevronDown />
+                  </summary>
+                  <p>
+                    民國 {data.housing.periods.join("、")} 發布批次 · 萬元／坪
+                  </p>
+                  {(data.housing.byArea[d.area!] ?? []).map(
+                    ([type, n, q1, mid, q3]) => (
+                      <p key={type}>
+                        {type} · {n} 筆<br />
+                        {mid
+                          ? "中位數 " +
+                            mid +
+                            "（中間 50% " +
+                            q1 +
+                            "～" +
+                            q3 +
+                            "）"
+                          : "樣本偏少"}
+                      </p>
+                    ),
+                  )}
+                  <small>僅供區域背景參考，未納入落點評分。</small>
+                </details>
+              </div>
+              <button className="cta" onClick={() => go(1)}>
+                比較 {list.length} 個地點 <ArrowRight />
+              </button>
+            </aside>
+            <MapPanel
+              data={data}
+              points={points}
+              selected={d.p}
+              places={list.map((x) => x.p)}
+              onSelect={select}
+              onPin={custom}
+            />
+          </div>
+        ) : (
+          <main>
+            <a href="#/" className="back">
+              <ArrowLeft />
+              返回地圖
+            </a>
+            <h1>{tabs[page]}</h1>
+            {page === 1 && (
+              <>
+                <p>
+                  依共同可用項目重算權重。分數反映你選擇的條件，非城市官方評比。
+                </p>
+                {switcher}
+                {picker}
+                <div className="comparison">
+                  <section className="card settings">
+                    <h2>
+                      <SlidersHorizontal />
+                      調整偏好
+                    </h2>
+                    <div className="presets">
+                      {Object.entries(presets).map(([key, v]) => (
+                        <button
+                          className={prefs.join() === v.join() ? "blue" : ""}
+                          key={key}
+                          onClick={() => setPrefs(v)}
+                        >
+                          {key}
+                        </button>
+                      ))}
+                    </div>
+                    <select
+                      aria-label="價格方式"
+                      value={mode}
+                      onChange={(e) => {
+                        setMode(e.target.value);
+                        setMoney({});
+                        setBudget(
+                          e.target.value === "買房總價（萬元）" ? 1800 : 20000,
+                        );
+                      }}
+                    >
+                      {["僅比較周邊", "租屋月租（元）", "買房總價（萬元）"].map(
+                        (v) => (
+                          <option key={v}>{v}</option>
+                        ),
+                      )}
+                    </select>
+                    {priced && (
+                      <>
+                        <label>
+                          預算
+                          <input
+                            type="number"
+                            min="1"
+                            value={budget || ""}
+                            onChange={(e) => setBudget(Number(e.target.value))}
+                          />
+                        </label>
+                        {list.map((l, i) => (
+                          <label key={i}>
+                            {letter(i)} 價格
+                            <input
+                              type="number"
+                              min="1"
+                              value={money[l.p.id] || ""}
+                              onChange={(e) =>
+                                setMoney({
+                                  ...money,
+                                  [l.p.id]: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={strict}
+                            onChange={(e) => setStrict(e.target.checked)}
+                          />
+                          排除超出預算
+                        </label>
+                      </>
+                    )}
+                    <label>
+                      捷運距離上限
+                      <select
+                        value={limit}
+                        onChange={(e) => setLimit(Number(e.target.value))}
+                      >
+                        {[0, 300, 500, 800, 1000, 1500].map((n) => (
+                          <option key={n} value={n}>
+                            {n ? n + " m" : "不限"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {labels.map(
+                      (l, i) =>
+                        (i !== 0 || priced) && (
+                          <label className="slider" key={i}>
+                            {l}
+                            <b>{prefs[i]} 份</b>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={prefs[i]}
+                              onChange={(e) =>
+                                setPrefs(
+                                  prefs.map((n, j) =>
+                                    i === j ? Number(e.target.value) : n,
+                                  ),
+                                )
+                              }
+                            />
+                          </label>
+                        ),
+                    )}
+                    <small>
+                      共同資料覆蓋 {(comparison.coverage * 100).toFixed(0)}% ·
+                      至少 80% 及兩項有效指標
+                    </small>
+                  </section>
+                  <section className="card">
+                    <h2>生活圈評分</h2>
+                    {list.map((l, i) => {
+                      const j = included.indexOf(i);
+                      return (
+                        <div key={l.p.id} className="score">
+                          <strong>
+                            {letter(i)}　{l.p.name}
+                          </strong>
+                          <b>{flags[i] || scoreText(comparison.totals[j])}</b>
+                          <div>
+                            <i
+                              style={{
+                                background: palette[i],
+                                width: (comparison.totals[j] || 0) + "%",
+                              }}
+                            />
+                          </div>
+                          {comparison.valid &&
+                            j >= 0 &&
+                            bounds[j][1] > bounds[j][0] && (
+                              <small>
+                                餐飲格網估計範圍{" "}
+                                {bounds[j].map(scoreText).join("～")} 分
+                              </small>
+                            )}
+                        </div>
+                      );
+                    })}
+                    {ranked && overlap && (
+                      <p>部分分數範圍重疊，格網邊界的餐飲估計可能改變排名。</p>
+                    )}
+                    {!ranked ? (
+                      <p>
+                        需要兩個符合條件的地點與足夠的共同資料。請核對價格、權重和硬條件。
+                      </p>
+                    ) : (
+                      <>
+                        <p className="note">
+                          {letter(included[0])} 與 {letter(included[1])}{" "}
+                          {Math.abs(diff) < 1
+                            ? "表現接近"
+                            : letter(diff > 0 ? included[0] : included[1]) +
+                              " 領先 " +
+                              Math.abs(diff).toFixed(1) +
+                              " 分"}
+                          。
+                          {changes.length
+                            ? "以下權重變動可能改變排序（百分點）" +
+                              changes.join("、")
+                            : "逐項微調 5 個百分點，排序保持穩定。"}
+                        </p>
+                      </>
+                    )}
+                    <h3>原始值與加權貢獻</h3>
+                    <div className="scroll">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>項目</th>
+                            {list.map((_, i) => (
+                              <th key={i}>{letter(i)}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {labels.map(
+                            (name, i) =>
+                              (priced || i > 0) && (
+                                <tr key={i}>
+                                  <td>
+                                    {name}
+                                    <small>
+                                      {(comparison.normalized[i] * 100).toFixed(
+                                        1,
+                                      )}
+                                      %
+                                    </small>
+                                  </td>
+                                  {list.map((l, j) => (
+                                    <td key={j}>
+                                      {i ? raw(l)[i - 1] : money[l.p.id] || "—"}
+                                      <small>
+                                        {!flags[j] &&
+                                        comparison.valid &&
+                                        comparison.normalized[i]
+                                          ? comparison.contributions[
+                                              included.indexOf(j)
+                                            ][i].toFixed(2) + " 分"
+                                          : "未計分"}
+                                      </small>
+                                    </td>
+                                  ))}
+                                </tr>
+                              ),
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="actions">
+                      <button onClick={share}>
+                        <Link2 />
+                        分享公開地標
+                      </button>
+                      <button onClick={exportCsv}>
+                        <Download />
+                        周邊 CSV
+                      </button>
+                    </div>
+                    <small>CSV 僅包含周邊指標，排除私人價格及硬條件。</small>
+                  </section>
+                </div>
+              </>
+            )}
+            {page === 2 && (
+              <section className="card">
+                <h2>依行政區找位置</h2>
+                <p>探索格為 500 公尺方格的中心，可能落在山地或河川。</p>
+                <div className="actions">
+                  <select
+                    aria-label="行政區"
+                    value={pickArea}
+                    onChange={(e) => setArea(e.target.value)}
+                  >
+                    {Object.keys(data.areas).map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                  <button onClick={() => setGrid(!grid)}>
+                    {grid ? "顯示公共地標" : "探索 500 m 格網"}
+                  </button>
+                </div>
+                <div className="areas">
+                  {(grid
+                    ? cells(data, pickArea)
+                    : points.filter((p) => district(data, p.xy) === pickArea)
+                  ).map((p) => (
+                    <button key={p.id} onClick={() => select(p)}>
+                      {p.name}
+                      <Plus />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {page === 3 && (
+              <section className="card docs">
+                <h2>臺北市 · 資料快照</h2>
+                <p>
+                  擷取時間 {data.checked}　計分版本 {data.model}　單車站資料{" "}
+                  {data.bikeTime}
+                </p>
+                {dormant && <p>快照已超過 48 小時。分數僅反映該次快照。</p>}
+                <p>
+                  生活圈使用 TWD97 TM2
+                  公尺直線距離，不含步行阻隔、班次及路況。捷運 1,500 m、單車 800
+                  m、公園 1,200 m 以內線性給分，最近 100 分，達上限 0
+                  分。單車以設站為準。
+                </p>
+                <p>
+                  餐館業登記先依編號和地址去重，採 50 m 格心估計 500 m
+                  內地點，滿 20 處給 100
+                  分。上下界取完全包含與相交格子。價格等於預算得 50 分，預算 80%
+                  或更低得滿分，達 120% 為零分。
+                </p>
+                <p>
+                  每個地點採相同分母。任一地點市界資料不完整，該項退出共同計分。個人落點和價格保留在本次頁面。街道底圖由
+                  OpenStreetMap 依可視區域供應，可在圖層中關閉。
+                </p>
+                <h3>來源與品質</h3>
+                {Object.entries(data.stats).map(([k, n], i) => (
+                  <p key={k}>
+                    {labels[i + 1]}　來源 {n[0]} 筆 · 無效 {n[1]} 筆 · 採用{" "}
+                    {n[2]} 筆
+                  </p>
+                ))}
+                <p>
+                  房地交易採民國 {data.housing.periods.join("、")}{" "}
+                  發布批次，交易日期 {data.housing.dates.join(" ～ ")}
+                  。僅採住家用、備註空白且能拆分車位的房地交易。房型少於 10
+                  筆省略，未滿 30 筆隱藏單價。
+                </p>
+                <p>
+                  資料提供單位包含臺北市政府、臺北捷運公司、內政部地政司與國土測繪中心。依各資料集授權標示使用及彙整。
+                </p>
+                <a href="https://github.com/Lily09-project/CityScope/blob/main/PLAN.md#3-資料來源與可行性">
+                  各資料來源與授權入口 ↗
+                </a>
+                <details>
+                  <summary>檢查原始檔 SHA-256</summary>
+                  {Object.entries(data.sha256).map(([k, v]) => (
+                    <p key={k}>
+                      {k}　{v}
+                    </p>
+                  ))}
+                </details>
+              </section>
+            )}
+          </main>
+        )}
+      </>
+    );
+  }
+  root.render(<App />);
+}
+function cells(data: Data, name: string) {
+  const points = data.areas[name].flat(),
+    xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const items: Place[] = [];
+  for (
+    let x = Math.floor(Math.min(...xs) / 500) * 500 + 250;
+    x <= Math.max(...xs);
+    x += 500
+  )
+    for (
+      let y = Math.floor(Math.min(...ys) / 500) * 500 + 250;
+      y <= Math.max(...ys);
+      y += 500
+    ) {
+      if (district(data, [x, y]) !== name) continue;
+      const id = Math.floor(x / 500) + "-" + Math.floor(y / 500);
+      items.push({
+        id,
+        name: "探索格 " + id,
+        xy: [x, y],
+        ll: unproject([x, y]),
+        kind: "pin",
+      });
+    }
+  return items;
+}
+fetch("./taipei.json")
+  .then((r) => r.json())
+  .then(boot)
+  .catch(() =>
+    root.render(
+      <main>
+        無法載入臺北市資料。
+        <button onClick={() => location.reload()}>重試</button>
+      </main>,
+    ),
+  );

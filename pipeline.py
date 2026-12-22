@@ -1,0 +1,204 @@
+"""Build a public Taipei snapshot. Raw downloads stay in .local/."""
+import argparse
+import csv
+import hashlib
+import io
+import json
+import statistics
+import unicodedata
+import zipfile
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+import shapefile
+from pyproj import Transformer
+from shapely.geometry import Point, shape
+from shapely.ops import transform, unary_union
+
+SOURCE = "https://data.taipei/api/frontstage/tpeod/dataset/resource.download?rid="
+URLS = {
+    "metro": SOURCE + "307a7f61-e302-4108-a817-877ccbfca7c1",
+    "food": SOURCE + "e94a712a-be5b-4d8b-89c9-30a5ee21f25d",
+    "parks": "https://parks.gov.taipei/parks/api/",
+    "bike": "https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json",
+    "areas": "https://maps.nlsc.gov.tw/download/鄉鎮市區界線(TWD97經緯度).zip",
+}
+LOCAL = Path(".local/raw")
+PROJECT = Transformer.from_crs(4326, 3826, always_xy=True).transform
+TAIPEI = timezone(timedelta(hours=8))
+
+
+def seasons(now):
+    # Allow a month for publication after quarter end.
+    date = now - timedelta(days=32)
+    current = (date.year - 1911) * 4 + (date.month - 1) // 3
+    return [f"{q // 4}S{q % 4 + 1}" for q in range(current - 4, current)]
+
+
+def download(name, url, offline):
+    path = LOCAL / name
+    if not offline:
+        response = requests.get(url, timeout=(15, 100))
+        response.raise_for_status()
+        data = response.content
+        if len(data) < 1000:
+            raise ValueError(f"Empty data: {name}")
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    return path.read_bytes()
+
+
+def city_shapes(data):
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    stem = next(n[:-4] for n in archive.namelist() if n.startswith("TOWN_MOI") and n.endswith(".shp"))
+    files = {ext: io.BytesIO(archive.read(stem+"."+ext)) for ext in ("shp", "dbf", "shx")}
+    districts = {}
+    for feature in shapefile.Reader(**files).iterShapeRecords():
+        if feature.record.COUNTYNAME == "臺北市":
+            districts[feature.record.TOWNNAME] = transform(PROJECT, shape(feature.shape)).buffer(0)
+    if len(districts) != 12:
+        raise ValueError("Expected 12 districts")
+    return districts
+
+
+def rings(geom):
+    parts = geom.geoms if geom.geom_type == "MultiPolygon" else [geom]
+    return [[[round(x), round(y)] for x, y in p.exterior.coords] for p in parts]
+
+
+def csv_rows(data, encoding="utf-8-sig"):
+    return list(csv.DictReader(io.StringIO(data.decode(encoding))))
+
+
+def housing(raw, periods):
+    sales = {}
+    reasons = Counter()
+    for period in periods:
+        archive = zipfile.ZipFile(io.BytesIO(raw[period]))
+        for r in csv_rows(archive.read("a_lvr_land_a.csv"))[1:]:
+            sales[r["編號"]] = r
+    prices = defaultdict(list)
+    dates = []
+    for r in sales.values():
+        if not r["交易標的"].startswith("房地") or r["主要用途"] != "住家用" or r["備註"].strip():
+            reasons["excluded"] += 1
+            continue
+        try:
+            date = int(r["交易年月日"])
+            total = float(r["總價元"])
+            size = float(r["建物移轉總面積平方公尺"])
+            if "車位" in r["交易標的"]:
+                parking = float(r["車位總價元"])
+                area = float(r["車位移轉總面積平方公尺"])
+                if min(area, parking) <= 0:
+                    raise ValueError
+                total -= parking
+                size -= area
+            if min(total, size) <= 0:
+                raise ValueError
+        except ValueError:
+            reasons["ambiguous"] += 1
+            continue
+        year, quarter = int(periods[0][:-2]), int(periods[0][-1])
+        if not year*10000+(quarter*3-2)*100+1 <= date < (year+1)*10000+(quarter*3-2)*100+1:
+            reasons["outside"] += 1
+            continue
+        dates.append(date)
+        category = r["建物型態"].split("(")[0]
+        prices[r["鄉鎮市區"],category].append(total/size*3.305785/10000)
+    if len(dates) < 1000:
+        raise ValueError("Insufficient housing data")
+    result = defaultdict(list)
+    for (district, category), values in sorted(prices.items()):
+        if len(values) >= 10:
+            spread = statistics.quantiles(values,n=4,method="inclusive") if len(values)>=30 else []
+            result[district].append([category,len(values),*[round(x,2) for x in spread]])
+    return dict(periods=periods,dates=[min(dates),max(dates)],counts=reasons,byArea=result)
+
+
+def build(raw, periods):
+    areas = city_shapes(raw["areas"])
+    city = unary_union(list(areas.values()))
+    datasets = {
+        "metro": (csv_rows(raw["metro"],"cp950"),"出入口名稱","經度","緯度"),
+        "bike": (json.loads(raw["bike"]),"sna","longitude","latitude"),
+        "parks": (json.loads(raw["parks"]),"pm_name","pm_Longitude","pm_Latitude"),
+        "food": (csv_rows(raw["food"]),"商業地址","Longitude","Latitude")
+    }
+    places = {}
+    stats = {}
+    grid = Counter()
+    for key,(rows,title,lng,lat) in datasets.items():
+        seen = set()
+        points = []
+        bad = 0
+        for r in rows:
+            try:
+                x,y = float(r[lng]), float(r[lat])
+                if not 121.25 < x < 121.8 or not 24.85 < y < 25.35:
+                    raise ValueError
+            except (ValueError,TypeError):
+                bad += 1
+                continue
+            name = unicodedata.normalize("NFKC", r[title]).strip().replace("YouBike2.0_","")
+            if not name:
+                bad += 1
+                continue
+            east,north = PROJECT(x,y)
+            if key=="food":
+                address = "".join(name.split()).replace("台北","臺北")
+                if address not in seen and r["統一編號"] not in seen:
+                    grid[int(east//50)*50+25,int(north//50)*50+25] += 1
+                    seen.update((address,r["統一編號"]))
+                continue
+            if not city.buffer(25).covers(Point(east,north)):
+                continue
+            point = [name,round(x,6),round(y,6)]
+            if key=="bike":
+                point.append(str(r["act"])=="1")
+            points.append(point)
+        stats[key]=[len(rows),bad,sum(grid.values()) if key=="food" else len(points)]
+        print(key,stats[key],flush=True)
+        if bad>len(rows)*.05 or stats[key][2]<100:
+            raise ValueError("Invalid coverage: "+key)
+        if key!="food":
+            places[key]=sorted(points)
+    return dict(schema=1,model="1.0",stats=stats,places=places,food=[[x,y,n] for (x,y),n in sorted(grid.items())],
+                city=rings(city.simplify(3)),areas={k:rings(v.simplify(3)) for k,v in areas.items()},
+                housing=housing(raw,periods),bikeTime=max(r["mday"] for r in datasets["bike"][0]))
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--offline",action="store_true")
+    args=parser.parse_args()
+    LOCAL.mkdir(parents=True,exist_ok=True)
+    now=datetime.now(TAIPEI)
+    periods=seasons(now)
+    urls=dict(URLS)
+    for period in periods:
+        urls[period]="https://plvr.land.moi.gov.tw/DownloadSeason?season="+period+"&type=zip&fileName=lvr_landCSV.zip"
+    with ThreadPoolExecutor(4) as pool:
+        raw=dict(zip(urls,pool.map(lambda key:download(key,urls[key],args.offline),urls)))
+    snapshot=build(raw,periods)
+    snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
+    snapshot["checked"]=datetime.fromtimestamp(min((LOCAL/k).stat().st_mtime for k in urls),TAIPEI).isoformat(timespec="minutes")
+    out=Path("public/taipei.json")
+    out.parent.mkdir(exist_ok=True)
+    if out.exists():
+        old=json.loads(out.read_text(encoding="utf8"))
+        for key,counts in snapshot["stats"].items():
+            if not .8 <= counts[2]/old["stats"][key][2] <= 1.5:
+                raise ValueError("Unexpected row count: "+key)
+    tmp=out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(snapshot,ensure_ascii=False,separators=(",",":"),allow_nan=False),encoding="utf8")
+    tmp.replace(out)
+    print(snapshot["checked"],periods,out.stat().st_size)
+
+
+if __name__=="__main__":
+    main()
