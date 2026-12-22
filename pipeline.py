@@ -148,11 +148,18 @@ def build(raw, periods):
         "parks": (json.loads(raw["parks"]) if "parks" in raw else [],"pm_name","pm_Longitude","pm_Latitude"),
         "food": (csv_rows(raw["food"]),"商業地址","Longitude","Latitude")
     }
+    places, stats, grid = layers(datasets,boundary)
+    return dict(schema=1,model="1.0",stats=stats,places=places,food=[[x,y,n] for (x,y),n in sorted(grid.items())],
+                city=rings(city.simplify(3)),areas={k:rings(v.simplify(3)) for k,v in areas.items()},
+                housing=housing(raw,periods),bikeTime=max(r["mday"] for r in datasets["bike"][0]))
+
+
+def layers(datasets,boundary):
     places = {}
     stats = {}
     grid = Counter()
     for key,(rows,title,lng,lat) in datasets.items():
-        if key == "parks" and key not in raw:
+        if key == "parks" and not rows:
             continue
         seen = set()
         points = []
@@ -188,9 +195,7 @@ def build(raw, periods):
             raise ValueError("Invalid coverage: "+key)
         if key!="food":
             places[key]=sorted(points)
-    return dict(schema=1,model="1.0",stats=stats,places=places,food=[[x,y,n] for (x,y),n in sorted(grid.items())],
-                city=rings(city.simplify(3)),areas={k:rings(v.simplify(3)) for k,v in areas.items()},
-                housing=housing(raw,periods),bikeTime=max(r["mday"] for r in datasets["bike"][0]))
+    return places, stats, grid
 
 
 def fetch(key, url, offline):
@@ -262,12 +267,19 @@ def main():
     out=Path("public/taipei.json")
     previous=json.loads(out.read_text(encoding="utf8")) if out.exists() else None
     if previous and args.published and not args.offline:
-        try:
-            response=requests.get("https://lily09-project.github.io/CityScope/taipei.json",timeout=(4,8))
-            response.raise_for_status()
-            previous=newest_layer(previous,response.json(),now)
-        except (requests.RequestException, ValueError):
-            print("Published snapshot unavailable, using repository baseline")
+        for source,url in [
+            ("Pages","https://lily09-project.github.io/CityScope/taipei.json"),
+            ("park-data","https://raw.githubusercontent.com/Lily09-project/CityScope/park-data/parks.json")
+        ]:
+            try:
+                response=requests.get(url,timeout=(4,8))
+                response.raise_for_status()
+                candidate=newest_layer(previous,response.json(),now)
+                if candidate is not previous:
+                    print("Newer verified park layer from",source,park_time(candidate))
+                    previous=candidate
+            except (requests.RequestException, ValueError):
+                print(source,"unavailable, keeping validated baseline")
     reuse=bool(previous and args.scheduled and not args.offline and not park_due(previous,now))
     if reuse:
         del urls["parks"]

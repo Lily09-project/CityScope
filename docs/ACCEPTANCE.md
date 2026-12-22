@@ -2,7 +2,9 @@
 
 ## 1.0.1
 
-2026-12-22 19:30（臺北）本機由官方 API 取得 812 筆公園資料，採用 811 筆。6 項 Python 測試含連線中斷、第二次成功、七日邊界、拒絕過期與缺列快照。7 項 TypeScript 測試通過。雲端每次是否直接更新以 [Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml) 的 Park layer 紀錄為準。
+公園獨立同步首次發布 [f785bd3](https://github.com/Lily09-project/CityScope/commit/f785bd34e3b29255d7b598f53b5f627ed84d1cc1)，擷取時間 2026-12-22 19:35:09（臺北）。排程模式成功讀取 811 筆已清理點位。cloud runner 強制直連仍可能失敗，週期內不重複連線。
+
+2026-12-22 19:30（臺北）本機由官方 API 取得 812 筆公園資料，採用 811 筆。7 項 Python 測試含輸出欄位限制、連線中斷、第二次成功、七日邊界、拒絕過期與缺列快照。7 項 TypeScript 測試通過。雲端每次是否直接更新以 [Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml) 的 Park layer 紀錄為準。
 
 [企劃驗收表](../PLAN.md#9-驗收與測試) · [工作流程](../.github/workflows/pages.yml)
 

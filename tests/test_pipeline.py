@@ -20,6 +20,17 @@ def batch(rows):
 
 
 class TestHousing(unittest.TestCase):
+    def test_park_export_whitelist(self):
+        import sync_parks
+        rows = [dict(pm_name=str(i),pm_Longitude=121.54,pm_Latitude=25.03,
+                     private="must not appear") for i in range(100)]
+        with patch("pipeline.city_shapes",return_value={"test":p.Point(*p.PROJECT(121.54,25.03))}):
+            feed=sync_parks.extract(p.json.dumps(rows).encode(),b"",p.datetime.now(p.TAIPEI))
+        self.assertEqual(set(feed),{"schema","model","places","stats","sources","sha256"})
+        self.assertEqual(set(feed["places"]),{"parks"})
+        self.assertNotIn("must not appear",p.json.dumps(feed))
+        self.assertEqual(feed["stats"]["parks"],[100,0,100])
+
     def test_park_outage(self):
         with patch("pipeline.download",side_effect=p.requests.Timeout),patch("pipeline.time.sleep"):
             self.assertIsNone(p.fetch("parks","",False))
