@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      force_parks:
+        description: Refresh parks before the weekly deadline
+        type: boolean
+        default: false
   schedule:
     - cron: '17 22 * * *'
 permissions:
@@ -13,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.force_parks && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -32,7 +37,7 @@ jobs:
       - name: Refresh public snapshot
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          python pipeline.py
+          python pipeline.py --published ${{ !inputs.force_parks && '--scheduled' || '' }}
       - run: pnpm test
       - run: pnpm build
       - name: Select test browser

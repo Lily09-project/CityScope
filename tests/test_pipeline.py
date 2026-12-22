@@ -21,16 +21,33 @@ def batch(rows):
 
 class TestHousing(unittest.TestCase):
     def test_park_outage(self):
-        with patch("pipeline.download",side_effect=p.requests.Timeout):
+        with patch("pipeline.download",side_effect=p.requests.Timeout),patch("pipeline.time.sleep"):
             self.assertIsNone(p.fetch("parks","",False))
             with self.assertRaises(p.requests.Timeout):
                 p.fetch("metro","",False)
         old = p.json.loads(Path("public/taipei.json").read_text(encoding="utf8"))
         new = dict(schema=1,model="1.0",sources={},places={},stats={},sha256={})
         p.restore_parks(new,old)
-        self.assertEqual(new["retained"],["parks"])
         self.assertEqual(new["sources"]["parks"]["fetched"],old["sources"]["parks"]["fetched"])
         self.assertEqual(new["sha256"]["parks"],old["sha256"]["parks"])
+
+    def test_park_retry(self):
+        with patch("pipeline.download",side_effect=[p.requests.Timeout(),b"ok"]) as download,patch("pipeline.time.sleep"):
+            self.assertEqual(p.fetch("parks","",False),b"ok")
+            self.assertEqual(download.call_count,2)
+
+    def test_weekly_park_layer(self):
+        import copy
+        old = p.json.loads(Path("public/taipei.json").read_text(encoding="utf8"))
+        latest = copy.deepcopy(old)
+        now = p.park_time(old)+p.timedelta(days=7)
+        latest["sources"]["parks"]["fetched"] = now.isoformat()
+        self.assertTrue(p.park_due(old,now))
+        self.assertFalse(p.park_due(latest,now))
+        self.assertIs(p.newest_layer(old,latest,now),latest)
+        self.assertIs(p.newest_layer(latest,old,now),latest)
+        latest["places"]["parks"].pop()
+        self.assertIs(p.newest_layer(old,latest,now),old)
 
     def test_corrections_parking_and_thresholds(self):
         rows = []

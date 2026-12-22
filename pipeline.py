@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import statistics
+import time
 import math
 import unicodedata
 import zipfile
@@ -42,11 +43,18 @@ def seasons(now):
 def download(name, url, offline):
     path = LOCAL / name
     if not offline:
-        response = requests.get(url, timeout=(15, 100))
+        response = requests.get(url, timeout=(4, 20) if name == "parks" else (15, 100))
         response.raise_for_status()
         data = response.content
         if len(data) < 1000:
             raise ValueError(f"Empty data: {name}")
+        if name == "parks":
+            rows = json.loads(data)
+            if not isinstance(rows, list) or len(rows) < 100 or not all(
+                isinstance(r, dict) and {"pm_name", "pm_Longitude", "pm_Latitude"} <= r.keys()
+                for r in rows
+            ):
+                raise ValueError("Invalid park schema")
         tmp = path.with_suffix(".part")
         tmp.write_bytes(data)
         tmp.replace(path)
@@ -186,13 +194,52 @@ def build(raw, periods):
 
 
 def fetch(key, url, offline):
-    try:
+    if key != "parks" or offline:
         return download(key, url, offline)
-    except requests.RequestException:
-        if key != "parks" or offline:
-            raise
-        print("::warning::Park API unavailable. Retaining the published park layer and original timestamp.")
-        return None
+    for attempt in range(2):
+        try:
+            return download(key, url, False)
+        except requests.RequestException as error:
+            status = error.response.status_code if error.response is not None else None
+            if status and status < 500 and status != 408:
+                break
+            if not attempt:
+                time.sleep(1)
+    print("Park API unreachable. Keeping previously verified layer.")
+    return None
+
+
+def park_time(snapshot):
+    return datetime.fromisoformat(snapshot["sources"]["parks"]["fetched"])
+
+
+def newest_layer(previous, published, now):
+    # Only import the public park fields. Never trust a URL from a remote manifest.
+    try:
+        info = published["sources"]["parks"]
+        points = published["places"]["parks"]
+        counts = published["stats"]["parks"]
+        digest = published["sha256"]["parks"]
+        valid = (
+            published["schema"] == previous["schema"] and published["model"] == previous["model"]
+            and info["url"] == URLS["parks"] and info["rows"] == counts[0]
+            and len(counts) == 3 and all(type(n) is int and n >= 0 for n in counts)
+            and counts[2] == len(points) and counts[0] >= len(points)
+            and .8 <= len(points)/len(previous["places"]["parks"]) <= 1.5
+            and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
+            and park_time(previous) < park_time(published) <= now
+            and all(isinstance(name,str) and name and 121.25<x<121.8 and 24.85<y<25.35
+                    for name,x,y in points)
+        )
+        if valid:
+            return published
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+        pass
+    return previous
+
+
+def park_due(snapshot, now):
+    return now - park_time(snapshot) >= timedelta(days=7)
 
 
 def restore_parks(snapshot, previous):
@@ -200,22 +247,35 @@ def restore_parks(snapshot, previous):
         raise ValueError("Incompatible park layer")
     for field in ("sources", "places", "sha256", "stats"):
         snapshot[field]["parks"] = previous[field]["parks"]
-    snapshot["retained"] = ["parks"]
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--offline",action="store_true")
+    parser.add_argument("--scheduled", action="store_true")
+    parser.add_argument("--published", action="store_true")
     args=parser.parse_args()
     LOCAL.mkdir(parents=True,exist_ok=True)
     now=datetime.now(TAIPEI)
     periods=seasons(now)
     urls=dict(URLS)
+    out=Path("public/taipei.json")
+    previous=json.loads(out.read_text(encoding="utf8")) if out.exists() else None
+    if previous and args.published and not args.offline:
+        try:
+            response=requests.get("https://lily09-project.github.io/CityScope/taipei.json",timeout=(4,8))
+            response.raise_for_status()
+            previous=newest_layer(previous,response.json(),now)
+        except (requests.RequestException, ValueError):
+            print("Published snapshot unavailable, using repository baseline")
+    reuse=bool(previous and args.scheduled and not args.offline and not park_due(previous,now))
+    if reuse:
+        del urls["parks"]
     for period in periods:
         urls[period]="https://plvr.land.moi.gov.tw/DownloadSeason?season="+period+"&type=zip&fileName=lvr_landCSV.zip"
     with ThreadPoolExecutor(4) as pool:
         raw=dict(zip(urls,pool.map(lambda key:fetch(key,urls[key],args.offline),urls)))
-    if raw["parks"] is None:
+    if not reuse and raw["parks"] is None:
         del raw["parks"]
     snapshot=build(raw,periods)
     if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
@@ -225,9 +285,14 @@ def main():
     counts["areas"] = len(snapshot["areas"])
     snapshot["sources"] = {k:dict(url=urls[k],rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k in raw}
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
-    out=Path("public/taipei.json")
     if "parks" not in raw:
-        restore_parks(snapshot,json.loads(out.read_text(encoding="utf8")))
+        if not previous:
+            raise ValueError("No valid park layer")
+        restore_parks(snapshot,previous)
+        if not reuse:
+            snapshot["retained"]=["parks"]
+            print("::warning::Park refresh failed. Last successful fetch",park_time(previous))
+    print("Park layer", "weekly cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
     snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
     snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]
     print("Snapshot",snapshot["revision"],flush=True)

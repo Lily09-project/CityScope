@@ -1,5 +1,9 @@
 # CityScope｜測試與發布
 
+## 1.0.1
+
+2026-12-22 19:30（臺北）本機由官方 API 取得 812 筆公園資料，採用 811 筆。6 項 Python 測試含連線中斷、第二次成功、七日邊界、拒絕過期與缺列快照。7 項 TypeScript 測試通過。雲端每次是否直接更新以 [Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml) 的 Park layer 紀錄為準。
+
 [企劃驗收表](../PLAN.md#9-驗收與測試) · [工作流程](../.github/workflows/pages.yml)
 
 | 位置 | 覆蓋項目 |

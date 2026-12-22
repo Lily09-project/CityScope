@@ -108,8 +108,11 @@ function boot(data: Data) {
     : suggested.length === 2
       ? suggested
       : points.slice(0, 2);
-  const date = data.checked.slice(0, 10);
-  const dormant = Date.now() - Date.parse(data.checked) > 2 * 86400000;
+  const daily = data.sources?.bike?.fetched ?? data.checked;
+  const parkDate = data.sources?.parks?.fetched ?? data.checked;
+  const date = daily.slice(0, 10);
+  const dormant = Date.now() - Date.parse(daily) > 2 * 86400000;
+  const overdue = Date.now() - Date.parse(parkDate) >= 7 * 86400000;
   function App() {
     const [personal, setPersonal] = useState(false);
     const [collapsed, collapse] = useState(false);
@@ -321,7 +324,9 @@ function boot(data: Data) {
           "行政區",
           ...labels.slice(1),
           "周邊分數",
-          "快照日期",
+          "每日批次日期",
+          "公園日期",
+          "快照識別碼",
           "模型",
           "周邊權重",
           "未計分原因",
@@ -341,6 +346,8 @@ function boot(data: Data) {
           ...raw(l),
           scoreText(result.totals[i]),
           date,
+          parkDate.slice(0, 10),
+          revision,
           data.model,
           prefs.slice(1).join("/"),
           result.valid ? "" : "共同覆蓋或權重不足",
@@ -450,7 +457,7 @@ function boot(data: Data) {
           </nav>
           <a href="#/data" className="date">
             臺北市　·　快照 {date}
-            {dormant ? "（待更新）" : ""}
+            {dormant ? "（待更新）" : overdue ? "（公園待更新）" : ""}
           </a>
         </header>
         {message && (
@@ -927,10 +934,14 @@ function boot(data: Data) {
                   </p>
                 )}
                 <p>
-                  擷取時間 {data.checked}　計分版本 {data.model}　單車站資料{" "}
+                  每日批次 {daily}　計分版本 {data.model}　單車站資料{" "}
                   {data.bikeTime}
                 </p>
-                {dormant && <p>快照已超過 48 小時。分數僅反映該次快照。</p>}
+                <p>
+                  公園資料每週檢查，最近擷取 {parkDate}。
+                  {overdue ? "已達更新期限，請留意資料時效。" : ""}
+                </p>
+                {dormant && <p>每日批次已超過 48 小時。分數僅反映該次快照。</p>}
                 <p>
                   生活圈使用 TWD97 TM2
                   公尺直線距離，不含步行阻隔、班次及路況。捷運 1,500 m、單車 800

@@ -1,5 +1,7 @@
 # 公開快照契約
 
+1.0.1 起，正常七日週期內使用已驗證公園資料時不標記 retained。前端以 sources.bike.fetched 判定每日批次是否超過 48 小時，另以 sources.parks.fetched 判定公園資料是否已滿七日。checked 仍表示全部來源中最早的時間。
+
 revision 是來源摘要清單按鍵排序後序列化的 SHA-256 前 16 碼。分享與收藏依此辨識批次，舊檔以 checked 作為備援。retained 列出沿用的圖層。公園 API 連線失敗時使用儲存庫快照中的公園點位、列數、時間和摘要，不允許以新日期標記舊資料。
 
 schema 1，model 1.0。checked 採最早擷取時間。sources 包含 URL、筆數及時戳，sha256 以相同鍵保存摘要。areas 提供 12 區的 EPSG:3826 外環，city 為合併市界。places 的 metro、bike、parks 使用名稱、經度、緯度及選填啟用狀態。food 為格心東北座標公尺與正整數筆數。housing.byArea 只含房型、樣本數與可發布的四分位數。禁止提供交易門牌與個人識別資料。
