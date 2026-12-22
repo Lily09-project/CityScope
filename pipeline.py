@@ -137,13 +137,15 @@ def build(raw, periods):
     datasets = {
         "metro": (csv_rows(raw["metro"],"cp950"),"出入口名稱","經度","緯度"),
         "bike": (json.loads(raw["bike"]),"sna","longitude","latitude"),
-        "parks": (json.loads(raw["parks"]),"pm_name","pm_Longitude","pm_Latitude"),
+        "parks": (json.loads(raw["parks"]) if "parks" in raw else [],"pm_name","pm_Longitude","pm_Latitude"),
         "food": (csv_rows(raw["food"]),"商業地址","Longitude","Latitude")
     }
     places = {}
     stats = {}
     grid = Counter()
     for key,(rows,title,lng,lat) in datasets.items():
+        if key == "parks" and key not in raw:
+            continue
         seen = set()
         points = []
         bad = 0
@@ -183,6 +185,24 @@ def build(raw, periods):
                 housing=housing(raw,periods),bikeTime=max(r["mday"] for r in datasets["bike"][0]))
 
 
+def fetch(key, url, offline):
+    try:
+        return download(key, url, offline)
+    except requests.RequestException:
+        if key != "parks" or offline:
+            raise
+        print("::warning::Park API unavailable. Retaining the published park layer and original timestamp.")
+        return None
+
+
+def restore_parks(snapshot, previous):
+    if previous["schema"] != snapshot["schema"] or previous["model"] != snapshot["model"]:
+        raise ValueError("Incompatible park layer")
+    for field in ("sources", "places", "sha256", "stats"):
+        snapshot[field]["parks"] = previous[field]["parks"]
+    snapshot["retained"] = ["parks"]
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--offline",action="store_true")
@@ -194,17 +214,23 @@ def main():
     for period in periods:
         urls[period]="https://plvr.land.moi.gov.tw/DownloadSeason?season="+period+"&type=zip&fileName=lvr_landCSV.zip"
     with ThreadPoolExecutor(4) as pool:
-        raw=dict(zip(urls,pool.map(lambda key:download(key,urls[key],args.offline),urls)))
+        raw=dict(zip(urls,pool.map(lambda key:fetch(key,urls[key],args.offline),urls)))
+    if raw["parks"] is None:
+        del raw["parks"]
     snapshot=build(raw,periods)
     if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
         raise ValueError("Incomplete housing coverage")
     counts = {k:v[0] for k,v in snapshot["stats"].items()}
     counts.update(snapshot["housing"]["rows"])
     counts["areas"] = len(snapshot["areas"])
-    snapshot["sources"] = {k:dict(url=url,rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k,url in urls.items()}
+    snapshot["sources"] = {k:dict(url=urls[k],rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k in raw}
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
-    snapshot["checked"]=datetime.fromtimestamp(min((LOCAL/k).stat().st_mtime for k in urls),TAIPEI).isoformat(timespec="minutes")
     out=Path("public/taipei.json")
+    if "parks" not in raw:
+        restore_parks(snapshot,json.loads(out.read_text(encoding="utf8")))
+    snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
+    snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]
+    print("Snapshot",snapshot["revision"],flush=True)
     out.parent.mkdir(exist_ok=True)
     if out.exists():
         old=json.loads(out.read_text(encoding="utf8"))

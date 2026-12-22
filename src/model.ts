@@ -11,6 +11,8 @@ export type Place = {
 };
 export type Data = {
   schema: number;
+  revision?: string;
+  retained?: string[];
   sources?: Record<string, { url: string; rows: number; fetched: string }>;
   model: string;
   checked: string;

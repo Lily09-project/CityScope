@@ -20,6 +20,18 @@ def batch(rows):
 
 
 class TestHousing(unittest.TestCase):
+    def test_park_outage(self):
+        with patch("pipeline.download",side_effect=p.requests.Timeout):
+            self.assertIsNone(p.fetch("parks","",False))
+            with self.assertRaises(p.requests.Timeout):
+                p.fetch("metro","",False)
+        old = p.json.loads(Path("public/taipei.json").read_text(encoding="utf8"))
+        new = dict(schema=1,model="1.0",sources={},places={},stats={},sha256={})
+        p.restore_parks(new,old)
+        self.assertEqual(new["retained"],["parks"])
+        self.assertEqual(new["sources"]["parks"]["fetched"],old["sources"]["parks"]["fetched"])
+        self.assertEqual(new["sha256"]["parks"],old["sha256"]["parks"])
+
     def test_corrections_parking_and_thresholds(self):
         rows = []
         for n in (9, 10, 29, 30, 1001):

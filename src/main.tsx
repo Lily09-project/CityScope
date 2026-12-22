@@ -69,9 +69,10 @@ function boot(data: Data) {
   validateData(data);
   const { points, inspect } = prepare(data);
   const params = new URLSearchParams(location.hash.split("?")[1]);
+  const revision = data.revision ?? data.checked;
   const expired =
     params.has("p") &&
-    (params.get("v") !== data.checked ||
+    (params.get("v") !== revision ||
       (params.has("model") && params.get("model") !== data.model));
   if (
     expired &&
@@ -125,7 +126,7 @@ function boot(data: Data) {
     const [limit, setLimit] = useState(0);
     const [message, setMessage] = useState(
       params.has("p")
-        ? params.get("v") !== data.checked
+        ? expired
           ? "分享資料已更新，以下使用目前快照重新計算。"
           : "已載入公開地標與權重，未含私人價格。"
         : "",
@@ -179,7 +180,7 @@ function boot(data: Data) {
           }
           localStorage.setItem(
             key,
-            JSON.stringify({ ids, prefs, checked: data.checked }),
+            JSON.stringify({ ids, prefs, checked: revision }),
           );
           setMessage("已儲存在此裝置，僅含公開地標與偏好。");
           return;
@@ -190,7 +191,7 @@ function boot(data: Data) {
           return;
         }
         if (
-          saved.checked !== data.checked &&
+          saved.checked !== revision &&
           !confirm("快照已更新，要重新計算嗎？")
         )
           return;
@@ -294,7 +295,7 @@ function boot(data: Data) {
       }
       safe.forEach((l) => s.append("p", l.p.id));
       s.set("w", prefs.join(","));
-      s.set("v", data.checked);
+      s.set("v", revision);
       s.set("model", data.model);
       s.set("mode", "nearby");
       url.hash = "/compare?" + s;
@@ -491,6 +492,11 @@ function boot(data: Data) {
             <aside>
               <div className="heading">
                 <h1>探索生活圈</h1>
+                {data.retained?.includes("parks") && (
+                  <small>
+                    公園資料沿用 {data.sources?.parks.fetched.slice(0, 10)} 快照
+                  </small>
+                )}
                 <p>搜尋地標或點選地圖，最多比較 4 個位置。</p>
               </div>
               {picker}
@@ -913,6 +919,13 @@ function boot(data: Data) {
             {page === 3 && (
               <section className="card docs">
                 <h2>臺北市 · 資料快照</h2>
+                <p>快照識別碼 {revision}</p>
+                {data.retained?.includes("parks") && (
+                  <p>
+                    公園 API 暫時無法連線，沿用 {data.sources?.parks.fetched}{" "}
+                    的公園資料。其他來源各自更新。
+                  </p>
+                )}
                 <p>
                   擷取時間 {data.checked}　計分版本 {data.model}　單車站資料{" "}
                   {data.bikeTime}
@@ -937,8 +950,17 @@ function boot(data: Data) {
                 <h3>來源與品質</h3>
                 {Object.entries(data.stats).map(([k, n], i) => (
                   <p key={k}>
-                    {labels[i + 1]}　來源 {n[0]} 筆 · 無效 {n[1]} 筆 · 採用{" "}
-                    {n[2]} 筆
+                    {
+                      (
+                        {
+                          metro: labels[1],
+                          bike: labels[2],
+                          parks: labels[3],
+                          food: labels[4],
+                        } as Record<string, string>
+                      )[k]
+                    }
+                    　來源 {n[0]} 筆 · 無效 {n[1]} 筆 · 採用 {n[2]} 筆
                   </p>
                 ))}
                 <p>
