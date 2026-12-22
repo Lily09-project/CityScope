@@ -13,7 +13,8 @@ const url =
   process.argv[2] ||
   "http://127.0.0.1:" + server.httpServer.address().port + "/" + project + "/";
 const browser = await chromium.launch({
-  channel: process.platform === "win32" ? "chrome" : process.env.BROWSER_CHANNEL,
+  channel:
+    process.platform === "win32" ? "chrome" : process.env.BROWSER_CHANNEL,
 });
 const errors = [];
 mkdirSync(".local", { recursive: true });
@@ -22,7 +23,8 @@ if (captures) mkdirSync("docs/screenshots", { recursive: true });
 try {
   for (const [name, width, height] of [
     ["desktop", 1440, 900],
-    ["mobile", 390, 844],
+    ["tablet", 768, 1024],
+    ["mobile", 375, 844],
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
@@ -48,6 +50,47 @@ try {
     }
     await page.locator(".metric").first().waitFor();
     await capture();
+    if (name === "desktop" && process.env.BENCH) {
+      const timings = await page.evaluate(async () => {
+        const entries = performance.getEntriesByType("resource");
+        const own = entries.filter(
+          (e) => new URL(e.name).origin === location.origin,
+        );
+        const p95 = async (fn) => {
+          const times = [];
+          for (let i = 0; i < 100; i++) {
+            const t = performance.now();
+            fn(i);
+            await new Promise((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(r)),
+            );
+            times.push(performance.now() - t);
+          }
+          return times.sort((a, b) => a - b)[94];
+        };
+        const map = document.querySelector(".map"),
+          rect = map.getBoundingClientRect();
+        const query = await p95((i) => {
+          if (document.querySelector(".shade"))
+            document.querySelector(".shade button").click();
+          map.dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              clientX: rect.left + rect.width / 2 + (i % 9),
+              clientY: rect.top + rect.height / 2 + (i % 7),
+            }),
+          );
+        });
+        return {
+          query,
+          bytes: own.reduce((n, e) => n + e.encodedBodySize, 0),
+          changes: document.querySelectorAll(".switcher>div").length,
+        };
+      });
+      console.log(browser.version(), timings);
+      await page.reload();
+      await page.locator(".metric").first().waitFor();
+    }
     console.log(await page.locator(".metric").allTextContents());
     await page.locator(".picker input").fill("台北車站");
     await page.locator(".results button").first().click();
@@ -59,6 +102,60 @@ try {
     for (let i = 1; i <= 3; i++) await prices.nth(i).fill("20000");
     assert(
       !(await page.locator(".score b").first().innerText()).includes("待補"),
+    );
+    const dl = page.waitForEvent("download");
+    await page.getByText("周邊 CSV", { exact: true }).click();
+    const csv = await (await dl).createReadStream();
+    let text = "";
+    for await (const part of csv) text += part;
+    assert(!text.includes("20000"));
+    await page.getByText("收藏至此裝置").click();
+    assert(
+      !(await page.evaluate(() =>
+        localStorage.getItem("cityscope-v1").includes("20000"),
+      )),
+    );
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (url) => (window.link = url) },
+      }),
+    );
+    page.on("dialog", (d) => d.accept());
+    await page.getByText("分享公開地標").click();
+    const link = await page.evaluate(() => window.link);
+    assert(link && !link.includes("20000"));
+    await page.goto(link);
+    await page.reload();
+    await page.locator(".score").nth(2).waitFor();
+    assert.equal(await page.locator("input[type=number]").count(), 0);
+    await page.locator("nav a").first().click();
+    await page.locator(".map").focus();
+    await page.keyboard.press("Enter");
+    await page.locator(".switcher>div").nth(3).waitFor();
+    await page.locator(".cta").click();
+    await page.locator(".score").nth(3).waitFor()
+    if (process.env.BENCH && name === "desktop")
+      console.log(
+        "4-place P95",
+        await page.evaluate(async () => {
+          const times = [];
+          for (let i = 0; i < 100; i++) {
+            const start = performance.now();
+            document.querySelectorAll(".presets button")[i % 3].click();
+            await new Promise((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(r)),
+            );
+            times.push(performance.now() - start);
+          }
+          return times.sort((a, b) => a - b)[94];
+        }),
+      );
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"four-place overflow")
+    await page.getByText("清除並重設").click();
+    await page.locator(".map").waitFor();
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("cityscope-v1")),
+      null,
     );
     await page.locator("nav a").nth(2).click();
     await page.locator(".areas button").first().waitFor();

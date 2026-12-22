@@ -11,6 +11,7 @@ export type Place = {
 };
 export type Data = {
   schema: number;
+  sources?: Record<string, { url: string; rows: number; fetched: string }>;
   model: string;
   checked: string;
   bikeTime: string;
@@ -173,7 +174,10 @@ export function compare(values: Score[][], weights: number[]) {
   );
   const sum = shared.reduce((n, w) => n + w, 0);
   const coverage = sum / (weights.reduce((n, w) => n + w, 0) || 1);
-  const valid = coverage >= 0.8 && shared.filter((w) => w > 0).length >= 2;
+  const valid =
+    values.length > 0 &&
+    coverage >= 0.8 &&
+    shared.filter((w) => w > 0).length >= 2;
   const normalized = shared.map((w) => w / (sum || 1));
   const contributions = values.map((v) =>
     v.map((x, i) => (x ?? 0) * normalized[i]),
@@ -207,4 +211,53 @@ export function sensitivity(values: Score[][], weights: number[]) {
     }
   });
   return changes;
+}
+export function ranking(result: ReturnType<typeof compare>) {
+  if (!result.valid) return [];
+  const order = result.totals
+    .map((_, i) => i)
+    .sort((a, b) => result.totals[b]! - result.totals[a]!);
+  return order.map((i) => {
+    const delta = result.contributions[order[0]].map(
+      (v, j) => v - result.contributions[i][j],
+    );
+    return {
+      i,
+      delta,
+      gap: delta.reduce((a, b) => a + b, 0),
+      factor: delta.indexOf(Math.max(...delta)),
+    };
+  });
+}
+export function validateData(data: Data) {
+  const keys = [
+    "areas",
+    "metro",
+    "food",
+    "parks",
+    "bike",
+    ...data.housing.periods,
+  ];
+  if (
+    data.schema !== 1 ||
+    data.model !== "1.0" ||
+    !Number.isFinite(Date.parse(data.checked)) ||
+    data.housing.periods.length !== 4 ||
+    Object.keys(data.areas).length !== 12 ||
+    !data.city.length ||
+    Object.keys(data.areas).some((k) => !data.housing.byArea[k]?.length) ||
+    !keys.every((k) => /^[0-9a-f]{64}$/.test(data.sha256[k])) ||
+    kinds.some(
+      (k) =>
+        data.places[k].length < 100 ||
+        data.places[k].length !== data.stats[k][2] ||
+        data.places[k].some(
+          ([name, x, y]) => !name || !(x > 121 && x < 122 && y > 24 && y < 26),
+        ),
+    ) ||
+    data.food.length < 100 ||
+    data.food.some((row) => !row.every(Number.isSafeInteger) || row[2] <= 0) ||
+    data.food.reduce((n, row) => n + row[2], 0) !== data.stats.food[2]
+  )
+    throw Error("快照驗證失敗");
 }

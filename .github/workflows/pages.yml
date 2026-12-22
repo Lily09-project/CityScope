@@ -25,13 +25,13 @@ jobs:
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
       - uses: actions/setup-python@v6
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         with:
           python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
       - name: Refresh public snapshot
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          python -m pip install -r requirements.txt
           python pipeline.py
       - run: pnpm test
       - run: pnpm build

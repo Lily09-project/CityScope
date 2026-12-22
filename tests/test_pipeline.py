@@ -1,0 +1,53 @@
+import csv
+import io
+import zipfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+import pipeline as p
+
+
+def batch(rows):
+    text = io.StringIO()
+    writer = csv.DictWriter(text, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writeheader()
+    writer.writerows(rows)
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr("a_lvr_land_a.csv", text.getvalue())
+    return data.getvalue()
+
+
+class TestHousing(unittest.TestCase):
+    def test_corrections_parking_and_thresholds(self):
+        rows = []
+        for n in (9, 10, 29, 30, 1001):
+            for j in range(n):
+                rows.append(dict(編號=f"{n}-{j}", 交易標的="房地含車位", 主要用途="住家用",
+                    備註="", 交易年月日=1150101, 總價元=11000000, 車位總價元=1000000,
+                    建物移轉總面積平方公尺=120, 車位移轉總面積平方公尺=20,
+                    建物型態=str(n), 鄉鎮市區="中山區"))
+        old = [dict(rows[0], 編號="30-1", 備註="取消"),dict(rows[0],編號="past",交易年月日=1140930),
+               dict(rows[0], 編號="bad", 車位總價元=0)]
+        files = {"114S4":batch(old),"115S1":batch(rows)}
+        result = p.housing(files,list(files))
+        self.assertEqual(result["counts"],dict(superseded=1,outside=1,ambiguous=1))
+        self.assertEqual(result["byArea"]["中山區"],[["10",10],["1001",1001,33.06,33.06,33.06],["29",29],["30",30,33.06,33.06,33.06]])
+        self.assertEqual(result,p.housing(files,list(files)))
+
+    def test_renamed_column(self):
+        with self.assertRaises(KeyError):
+            p.housing({"114S4":batch([{"new":1}])},["114S4"])
+
+    def test_failed_update_preserves_snapshot(self):
+        output = Path("public/taipei.json")
+        before = output.read_bytes()
+        with patch("sys.argv",["pipeline.py"]),patch("pipeline.download",side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                p.main()
+        with patch("pipeline.requests.get") as get:
+            get.return_value.content=b""
+            with self.assertRaises(ValueError):
+                p.download("empty","https://example.invalid",False)
+        self.assertEqual(output.read_bytes(),before)

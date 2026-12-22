@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import statistics
+import math
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
@@ -77,9 +78,18 @@ def csv_rows(data, encoding="utf-8-sig"):
 def housing(raw, periods):
     sales = {}
     reasons = Counter()
+    rows = {}
     for period in periods:
         archive = zipfile.ZipFile(io.BytesIO(raw[period]))
-        for r in csv_rows(archive.read("a_lvr_land_a.csv"))[1:]:
+        batch = csv_rows(archive.read("a_lvr_land_a.csv"))[1:]
+        if not batch:
+            raise ValueError("Empty housing batch")
+        rows[period] = len(batch)
+        for r in batch:
+            if not r["編號"].strip():
+                raise ValueError("Missing transaction ID")
+            if r["編號"] in sales:
+                reasons["superseded"] += 1
             sales[r["編號"]] = r
     prices = defaultdict(list)
     dates = []
@@ -98,7 +108,7 @@ def housing(raw, periods):
                     raise ValueError
                 total -= parking
                 size -= area
-            if min(total, size) <= 0:
+            if not all(math.isfinite(v) and v > 0 for v in (total, size)):
                 raise ValueError
         except ValueError:
             reasons["ambiguous"] += 1
@@ -117,12 +127,13 @@ def housing(raw, periods):
         if len(values) >= 10:
             spread = statistics.quantiles(values,n=4,method="inclusive") if len(values)>=30 else []
             result[district].append([category,len(values),*[round(x,2) for x in spread]])
-    return dict(periods=periods,dates=[min(dates),max(dates)],counts=reasons,byArea=result)
+    return dict(rows=rows,periods=periods,dates=[min(dates),max(dates)],counts=reasons,byArea=result)
 
 
 def build(raw, periods):
     areas = city_shapes(raw["areas"])
     city = unary_union(list(areas.values()))
+    boundary = city.buffer(25)
     datasets = {
         "metro": (csv_rows(raw["metro"],"cp950"),"出入口名稱","經度","緯度"),
         "bike": (json.loads(raw["bike"]),"sna","longitude","latitude"),
@@ -155,7 +166,7 @@ def build(raw, periods):
                     grid[int(east//50)*50+25,int(north//50)*50+25] += 1
                     seen.update((address,r["統一編號"]))
                 continue
-            if not city.buffer(25).covers(Point(east,north)):
+            if not boundary.covers(Point(east,north)):
                 continue
             point = [name,round(x,6),round(y,6)]
             if key=="bike":
@@ -185,6 +196,12 @@ def main():
     with ThreadPoolExecutor(4) as pool:
         raw=dict(zip(urls,pool.map(lambda key:download(key,urls[key],args.offline),urls)))
     snapshot=build(raw,periods)
+    if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
+        raise ValueError("Incomplete housing coverage")
+    counts = {k:v[0] for k,v in snapshot["stats"].items()}
+    counts.update(snapshot["housing"]["rows"])
+    counts["areas"] = len(snapshot["areas"])
+    snapshot["sources"] = {k:dict(url=url,rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k,url in urls.items()}
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
     snapshot["checked"]=datetime.fromtimestamp(min((LOCAL/k).stat().st_mtime for k in urls),TAIPEI).isoformat(timespec="minutes")
     out=Path("public/taipei.json")

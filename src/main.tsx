@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import {
   prepare,
+  ranking,
+  validateData,
   compare,
   priceScore,
   sensitivity,
@@ -64,15 +66,25 @@ const raw = (d: Details) => [
   d.edge < 504 ? "涵蓋不足" : "約 " + d.estimate + " 處",
 ];
 function boot(data: Data) {
-  if (
-    data.schema !== 1 ||
-    data.model !== "1.0" ||
-    Object.keys(data.areas).length !== 12 ||
-    !data.food.length
-  )
-    throw Error("無效快照");
+  validateData(data);
   const { points, inspect } = prepare(data);
   const params = new URLSearchParams(location.hash.split("?")[1]);
+  const expired =
+    params.has("p") &&
+    (params.get("v") !== data.checked ||
+      (params.has("model") && params.get("model") !== data.model));
+  if (
+    expired &&
+    !window.confirm(
+      "分享版本與目前快照不同。要用 " +
+        data.checked +
+        " 的資料重算公開地標嗎？取消將返回預設地點。",
+    )
+  ) {
+    location.replace(location.pathname + "#/");
+    location.reload();
+    return;
+  }
   const shared = points
     .filter((p) => params.getAll("p").includes(p.id))
     .sort(
@@ -98,6 +110,8 @@ function boot(data: Data) {
   const date = data.checked.slice(0, 10);
   const dormant = Date.now() - Date.parse(data.checked) > 2 * 86400000;
   function App() {
+    const [personal, setPersonal] = useState(false);
+    const [collapsed, collapse] = useState(false);
     const [page, setPage] = useState(route);
     const [list, setList] = useState<Details[]>(() => start.map(inspect));
     const [active, setActive] = useState(0);
@@ -147,7 +161,65 @@ function boot(data: Data) {
     const comparison = compare(eligible, effective);
     const ranked = comparison.valid && included.length > 1;
     const changes = sensitivity(eligible, effective);
-    const diff = ranked ? comparison.totals[0]! - comparison.totals[1]! : 0;
+    const order = ranking(comparison);
+    function favorite(op: "save" | "load" | "clear") {
+      const key = "cityscope-v1";
+      try {
+        if (op === "clear") {
+          localStorage.removeItem(key);
+          location.replace(location.pathname + "#/");
+          location.reload();
+          return;
+        }
+        if (op === "save") {
+          const ids = list.filter((l) => l.p.kind !== "pin").map((l) => l.p.id);
+          if (!ids.length) {
+            setMessage("請先加入公開地標");
+            return;
+          }
+          localStorage.setItem(
+            key,
+            JSON.stringify({ ids, prefs, checked: data.checked }),
+          );
+          setMessage("已儲存在此裝置，僅含公開地標與偏好。");
+          return;
+        }
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        if (!saved) {
+          setMessage("此裝置尚無收藏");
+          return;
+        }
+        if (
+          saved.checked !== data.checked &&
+          !confirm("快照已更新，要重新計算嗎？")
+        )
+          return;
+        const hits = points
+          .filter((p) => saved.ids.includes(p.id))
+          .sort((a, b) => saved.ids.indexOf(a.id) - saved.ids.indexOf(b.id))
+          .slice(0, 4);
+        if (
+          !hits.length ||
+          saved.prefs.length !== 5 ||
+          !saved.prefs.every(
+            (n: number) => Number.isFinite(n) && n >= 0 && n <= 100,
+          )
+        )
+          throw Error();
+        setActive(0);
+        setList(hits.map(inspect));
+        setPrefs(saved.prefs);
+        setMoney({});
+        setBudget(20000);
+        setMode("僅比較周邊");
+        setStrict(false);
+        setLimit(0);
+        setPersonal(false);
+        setMessage("已載入 " + hits.length + " 個公開地標，未含私人價格。");
+      } catch {
+        setMessage("無法存取收藏，請檢查瀏覽器設定或清除舊收藏。");
+      }
+    }
     const bounds = included.map((idx, j) => {
       const detail = list[idx];
       const total = comparison.totals[j] ?? 0;
@@ -223,12 +295,18 @@ function boot(data: Data) {
       safe.forEach((l) => s.append("p", l.p.id));
       s.set("w", prefs.join(","));
       s.set("v", data.checked);
+      s.set("model", data.model);
+      s.set("mode", "nearby");
       url.hash = "/compare?" + s;
       if (
         window.confirm(
           "僅分享公開地標和權重。將略過自訂位置、價格與硬條件，並重新計算周邊分數。",
         )
       ) {
+        if (!navigator.clipboard) {
+          window.prompt("複製分享連結", url.href);
+          return;
+        }
         navigator.clipboard
           .writeText(url.href)
           .then(() => setMessage("已複製比較連結。"))
@@ -245,6 +323,10 @@ function boot(data: Data) {
           "快照日期",
           "模型",
           "周邊權重",
+          "未計分原因",
+          "餐飲下界",
+          "餐飲上界",
+          ...(personal ? [mode, "預算", "本次總分", "條件排除"] : []),
         ],
       ];
       const result = compare(
@@ -260,6 +342,17 @@ function boot(data: Data) {
           date,
           data.model,
           prefs.slice(1).join("/"),
+          result.valid ? "" : "共同覆蓋或權重不足",
+          String(l.low),
+          String(l.high),
+          ...(personal
+            ? [
+                String(money[l.p.id] ?? ""),
+                String(budget),
+                scoreText(comparison.totals[included.indexOf(i)] ?? null),
+                flags[i],
+              ]
+            : []),
         ]),
       );
       const text = csv
@@ -377,6 +470,11 @@ function boot(data: Data) {
                       list.map((v, j) => (j === i ? inspect(replace) : v)),
                     );
                     setActive(i);
+                    setMoney((prev) => {
+                      const next = { ...prev };
+                      delete next[l.p.id];
+                      return next;
+                    });
                     setReplace(null);
                     go(0);
                   }}
@@ -397,7 +495,14 @@ function boot(data: Data) {
               </div>
               {picker}
               {switcher}
-              <div className="place">
+              <button
+                className="fold"
+                aria-expanded={!collapsed}
+                onClick={() => collapse(!collapsed)}
+              >
+                {collapsed ? "查看生活圈明細" : "收合生活圈明細"}
+              </button>
+              <div className={"place " + (collapsed ? "closed" : "")}>
                 <small>
                   {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
                 </small>
@@ -505,6 +610,8 @@ function boot(data: Data) {
                       value={mode}
                       onChange={(e) => {
                         setMode(e.target.value);
+                        setPersonal(false);
+                        setStrict(false);
                         setMoney({});
                         setBudget(
                           e.target.value === "買房總價（萬元）" ? 1800 : 20000,
@@ -590,6 +697,16 @@ function boot(data: Data) {
                         ),
                     )}
                     <small>
+                      {effective.filter((n) => n > 0).length < 2 && (
+                        <strong role="alert">請至少給兩項正權重。</strong>
+                      )}
+                      {priced &&
+                        (!(budget > 0) ||
+                          list.some((l) => money[l.p.id] <= 0)) && (
+                          <strong role="alert">
+                            價格與預算必須大於零，請使用相同單位。
+                          </strong>
+                        )}
                       共同資料覆蓋 {(comparison.coverage * 100).toFixed(0)}% ·
                       至少 80% 及兩項有效指標
                     </small>
@@ -632,17 +749,43 @@ function boot(data: Data) {
                       </p>
                     ) : (
                       <>
+                        <ol className="ranking" aria-label="生活圈排序">
+                          {order.map(({ i, gap, factor, delta }, j) => (
+                            <li key={i}>
+                              <strong>
+                                {letter(included[i])}　
+                                {list[included[i]].p.name}
+                              </strong>
+                              {j === 0 ? (
+                                " · " + scoreText(comparison.totals[i]) + " 分"
+                              ) : gap < 0.000001 ? (
+                                " · 並列第一"
+                              ) : (
+                                <details>
+                                  <summary>
+                                    {gap < 1 ? "接近 · " : ""}與首名差{" "}
+                                    {gap.toFixed(2)} 分，主要差在
+                                    {labels[factor]}
+                                  </summary>
+                                  {delta.map((v, k) => (
+                                    <p key={k}>
+                                      {labels[k]}　{v > 0 ? "+" : ""}
+                                      {v.toFixed(2)}
+                                    </p>
+                                  ))}
+                                  <small>
+                                    首名減此地，正值代表首名較高。各項分別四捨五入。
+                                  </small>
+                                </details>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
                         <p className="note">
-                          {letter(included[0])} 與 {letter(included[1])}{" "}
-                          {Math.abs(diff) < 1
-                            ? "表現接近"
-                            : letter(diff > 0 ? included[0] : included[1]) +
-                              " 領先 " +
-                              Math.abs(diff).toFixed(1) +
-                              " 分"}
-                          。
                           {changes.length
-                            ? "以下權重變動可能改變排序（百分點）" +
+                            ? "共 " +
+                              changes.length +
+                              " 種權重變動可能改變排序（百分點）" +
                               changes.join("、")
                             : "逐項微調 5 個百分點，排序保持穩定。"}
                         </p>
@@ -700,10 +843,38 @@ function boot(data: Data) {
                       </button>
                       <button onClick={exportCsv}>
                         <Download />
-                        周邊 CSV
+                        {personal ? "含價格 CSV" : "周邊 CSV"}
                       </button>
                     </div>
-                    <small>CSV 僅包含周邊指標，排除私人價格及硬條件。</small>
+                    {priced && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={personal}
+                          onChange={(e) => setPersonal(e.target.checked)}
+                        />{" "}
+                        CSV 加入私人價格、預算、條件與總分
+                      </label>
+                    )}
+                    <small>預設只匯出周邊指標。自訂位置不含座標。</small>
+                    <div className="actions">
+                      <button onClick={() => favorite("save")}>
+                        收藏至此裝置
+                      </button>
+                      <button onClick={() => favorite("load")}>載入收藏</button>
+                      <button
+                        onClick={() => {
+                          if (
+                            confirm(
+                              "清除此裝置收藏、價格與個人落點，回到預設地點？",
+                            )
+                          )
+                            favorite("clear");
+                        }}
+                      >
+                        清除並重設
+                      </button>
+                    </div>
                   </section>
                 </div>
               </>
@@ -786,7 +957,16 @@ function boot(data: Data) {
                   <summary>檢查原始檔 SHA-256</summary>
                   {Object.entries(data.sha256).map(([k, v]) => (
                     <p key={k}>
-                      {k}　{v}
+                      {data.sources?.[k] ? (
+                        <>
+                          <a href={data.sources[k].url}>{k} 原始檔</a> ·{" "}
+                          {data.sources[k].rows} 筆 · {data.sources[k].fetched}
+                          <br />
+                        </>
+                      ) : (
+                        k
+                      )}
+                      　{v}
                     </p>
                   ))}
                 </details>

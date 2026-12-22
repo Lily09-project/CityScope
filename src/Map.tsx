@@ -42,6 +42,14 @@ export function MapPanel({
     map.current = m;
     L.control.attribution({ prefix: false }).addTo(m);
     L.control.scale({ imperial: false }).addTo(m);
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.key === "Enter" && event.target === container.current) {
+        const center = m.getCenter();
+        pin.current([center.lng, center.lat]);
+        event.preventDefault();
+      }
+    };
+    container.current!.addEventListener("keydown", keyboard);
     m.on("click", (e) => pin.current([e.latlng.lng, e.latlng.lat]));
     for (const [area, rings] of Object.entries(data.areas)) {
       L.polygon(
@@ -60,12 +68,13 @@ export function MapPanel({
     const obs = new ResizeObserver(() => m.invalidateSize());
     obs.observe(container.current!);
     return () => {
+      m.getContainer().removeEventListener("keydown", keyboard);
       obs.disconnect();
       m.remove();
     };
   }, []);
   useEffect(() => {
-    if (!street) return;
+    if (!street || selected.kind === "pin") return;
     const layer = L.tileLayer(
       "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       {
@@ -77,7 +86,7 @@ export function MapPanel({
     return () => {
       layer.remove();
     };
-  }, [street]);
+  }, [street, selected.kind]);
   useEffect(() => {
     const m = map.current!;
     const group = L.layerGroup().addTo(m);
@@ -142,7 +151,11 @@ export function MapPanel({
   }, [selected]);
   return (
     <section className="mapwrap">
-      <div ref={container} className="map" aria-label="臺北市生活圈地圖" />
+      <div
+        ref={container}
+        className="map"
+        aria-label="臺北市生活圈地圖，方向鍵移動，Enter 加入中心點"
+      />
       <div className="mapbar">
         <button onClick={() => setOptions(!options)} aria-expanded={options}>
           <Layers />
@@ -172,7 +185,7 @@ export function MapPanel({
                 checked={street}
                 onChange={() => setStreet(!street)}
               />
-              OSM 街道底圖
+              OSM 街道底圖 {selected.kind === "pin" ? "（私人落點時暫停）" : ""}
             </label>
             <small>開啟後向 OSM 請求可見區域圖磚</small>
           </div>
@@ -184,6 +197,16 @@ export function MapPanel({
           onClick={() => map.current!.setView(coords(selected.ll), 15)}
         >
           <LocateFixed />
+        </button>
+        <button
+          aria-label="加入地圖中心"
+          title="加入地圖中心"
+          onClick={() => {
+            const p = map.current!.getCenter();
+            onPin([p.lng, p.lat]);
+          }}
+        >
+          ◎
         </button>
         <button aria-label="放大" onClick={() => map.current!.zoomIn()}>
           <Plus />

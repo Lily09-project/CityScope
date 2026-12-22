@@ -10,7 +10,7 @@
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
 
-> **v0.1.0 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
+> **v1.0.0 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
 
 ## 目錄
 
@@ -37,7 +37,9 @@
 | 生活圈 | 餐飲採 50 公尺格網，提供估計與上下界。登記地點可能已歇業 |
 | 個人偏好 | 提供價格、捷運、單車、公園與餐飲五項權重，可設定預算和捷運距離上限 |
 | 住宅背景 | 使用實價登錄發布批次，顯示同區同類住宅的樣本數及四分位數。單一門牌的實價、租金需另行確認 |
-| 分享與匯出 | 連結僅含公開地標、權重和版本；CSV 提供周邊分數，略過私人金額與精確自訂座標 |
+| 分享與匯出 | 連結只含公開地標、權重、周邊模式及版本。CSV 預設排除私人價格，勾選後可附金額，始終省略自訂座標 |
+
+地圖聚焦後以方向鍵移動、Enter 加入中心點。比較頁依分數排序並解釋各地與首名的差距。可只收藏公開地標與偏好到此裝置，按「清除並重設」移除收藏與本次輸入。
 
 瀏覽器在本機計算。街道底圖會向 OpenStreetMap 請求可視範圍的圖磚，可在「圖層」關閉。地圖標示與署名遵循 [OSM 圖磚政策](https://operations.osmfoundation.org/policies/tiles/)。
 
@@ -71,12 +73,15 @@ Windows 瀏覽器測試使用已安裝的 Chrome。若要重建資料，在獨�
 
 ```sh
 python -m pip install -r requirements.txt
+python -m unittest discover -s tests
 python pipeline.py
 ```
 
 原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。排程於每日臺北時間 06:17 觸發，實際完成時間依排程及資料源狀態而定。失敗時保留最後成功部署。
 
 ## 文件索引
+
+[介面設計](DESIGN.md) · [來源](docs/SOURCES.md) · [契約](docs/DATA_CONTRACT.md) · [架構](docs/ARCHITECTURE.md) · [部署](docs/GITHUB_PAGES.md) · [發布檢查](docs/RELEASE_CHECKLIST.md) · [貢獻](CONTRIBUTING.md) · [安全](SECURITY.md)
 
 [產品與工程企劃](PLAN.md) · [方法及資料來源](docs/METHODS.md) · [測試與發布](docs/ACCEPTANCE.md) · [更新紀錄](CHANGELOG.md)
 
