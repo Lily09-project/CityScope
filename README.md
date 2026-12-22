@@ -1,0 +1,83 @@
+# CityScope｜台灣居住環境評估平台
+
+[![測試與部署](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml)
+
+想住在捷運旁，還是每天散步就能到公園？選出臺北市的兩到四個地點，放入自己的月租或買房預算，看看哪些條件改變了排名。每項分數都能對回原始距離、權重和資料涵蓋範圍。
+
+**[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
+
+| 桌機 · 大安森林公園周邊 | 手機 · 點選位置與查看設施 |
+| --- | --- |
+| ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
+
+> **v0.1.0 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
+
+## 目錄
+
+- [3 分鐘 Demo 路線](#3-分鐘-demo-路線)
+- [功能與限制](#功能與限制)
+- [評分範例](#評分範例)
+- [技術架構](#技術架構)
+- [快速開始](#快速開始)
+- [資料更新與測試](#資料更新與測試)
+- [文件索引](#文件索引)
+
+## 3 分鐘 Demo 路線
+
+1. 在「探索地圖」切換大安森林公園與中山站出口 1。藍色虛線圈代表 500 公尺。展開行政區行情，查看各房型的交易件數與中位數。
+2. 搜尋「台北車站」，選一個出口加入比較。也可以點地圖自訂位置。已有四個地點時會先讓你選擇替換對象。
+3. 在「地點比較」切換通勤、綠地與均衡，向下查看各項分數貢獻。改成租屋月租並輸入價格，試著打開硬預算條件。
+4. 在「區域探索」選擇行政區及格網，觀察靠近市界時哪些資料退出評分。使用分享功能前會先提示省略的項目。
+
+## 功能與限制
+
+| 功能 | 解讀 |
+| --- | --- |
+| 搜尋與附近設施 | 搜尋已收錄的地標、行政區或點地圖。地圖標記可切換捷運、YouBike、公園 |
+| 生活圈 | 餐飲採 50 公尺格網，提供估計與上下界。登記地點可能已歇業 |
+| 個人偏好 | 提供價格、捷運、單車、公園與餐飲五項權重，可設定預算和捷運距離上限 |
+| 住宅背景 | 使用實價登錄發布批次，顯示同區同類住宅的樣本數及四分位數。單一門牌的實價、租金需另行確認 |
+| 分享與匯出 | 連結僅含公開地標、權重和版本；CSV 提供周邊分數，略過私人金額與精確自訂座標 |
+
+瀏覽器在本機計算。街道底圖會向 OpenStreetMap 請求可視範圍的圖磚，可在「圖層」關閉。地圖標示與署名遵循 [OSM 圖磚政策](https://operations.osmfoundation.org/policies/tiles/)。
+
+## 評分範例
+
+兩地租金均達預算，單車站距離均為 160 公尺，餐飲各 10 處。A 距捷運 300 公尺、公園 900 公尺；B 距捷運 900 公尺、公園 180 公尺。均衡權重下各 57 分。把 5 個百分點從捷運移至公園後，A 為 54.25，B 為 59.25。這組合成案例收錄於 [測試](tests/scoring.test.ts)。
+
+## 技術架構
+
+Python 清洗公開資料、轉換座標、聚合住宅與餐飲。React、Leaflet、TypeScript 和 proj4 在瀏覽器建立空間索引及計算分數。Vite 建置相對路徑的靜態網站，GitHub Actions 執行測試及 Pages 部署。
+
+## 快速開始
+
+根目錄使用 Node.js 24 及 pnpm 11.25.0。儲存庫已包含可直接使用的彙整快照。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+## 資料更新與測試
+
+```sh
+pnpm test
+pnpm build
+pnpm exec playwright install chromium
+node scripts/smoke.mjs
+```
+
+Windows 瀏覽器測試使用已安裝的 Chrome。若要重建資料，在獨立 Python 3.12 環境執行以下指令。
+
+```sh
+python -m pip install -r requirements.txt
+python pipeline.py
+```
+
+原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。排程於每日臺北時間 06:17 觸發，實際完成時間依排程及資料源狀態而定。失敗時保留最後成功部署。
+
+## 文件索引
+
+[產品與工程企劃](PLAN.md) · [方法及資料來源](docs/METHODS.md) · [測試與發布](docs/ACCEPTANCE.md) · [更新紀錄](CHANGELOG.md)
+
+提交問題時請提供公開地標、瀏覽器、資料日期和重現步驟，請省略私人住址與金額。原始資料的授權及署名依各供應單位規定。
