@@ -2,7 +2,7 @@
 
 [![測試與部署](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml)
 
-想住在捷運旁，還是每天散步就能到公園？選出臺北市的兩到四個地點，放入自己的月租或買房預算，看看哪些條件改變了排名。每項分數都能對回原始距離、權重和資料涵蓋範圍。
+想住在捷運旁，還是每天散步就能到公園？選出雙北的兩到四個地點，放入自己的月租或買房預算，看看哪些條件改變了排名。每項分數都能對回原始距離、權重和資料涵蓋範圍。
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
 
-> **v1.0.4 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
+> **v1.1.0 支援臺北市 12 區與新北市 29 區。各欄位涵蓋範圍不同，新北捷運部分涵蓋，公園只提供名錄，餐飲暫缺。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
 
 ## 目錄
 

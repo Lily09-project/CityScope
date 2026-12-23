@@ -1,6 +1,6 @@
 # CityScope 接續紀錄
 
-基準為 [v1.0.1](https://github.com/Lily09-project/CityScope/tree/v1.0.1)。目前進度 v1.0.4，完整範圍與相依關係見[工作清單](../PLAN.md)。以 [Actions](https://github.com/Lily09-project/CityScope/actions) 的部署結果及正式站 version.txt 核對實際發布版本。
+基準為 [v1.0.1](https://github.com/Lily09-project/CityScope/tree/v1.0.1)。目前進度 v1.1.0，完整範圍與相依關係見[工作清單](../PLAN.md)。以 [Actions](https://github.com/Lily09-project/CityScope/actions) 的部署結果及正式站 version.txt 核對實際發布版本。
 
 ## v1.0.4
 
@@ -25,3 +25,7 @@
 1. 分離 main.tsx 的地圖生命週期和查詢狀態，以返回、重新載入與分享切換驗證圖層無殘留。
 2. 用歷史快照演練定期更新失敗與復原，核對各來源日期及採用筆數。
 3. [新北與交通來源調查](TRANSPORT.md)尚未接入。先核對授權與跨河樣本，再展示通勤結果。
+
+## v1.1.0
+
+新北快照 5a79f0858d0a4de4 涵蓋 29 區、1,644 單車站、110 個公告捷運出口及四季住宅交易。公園 1,047 筆只有名錄，餐飲缺座標。缺漏依圖層標示，跨市可比較單車與手動價格。三半徑改變圈內統計，評分仍使用固定尺度。見[新北資料](NEW_TAIPEI.md)與[驗收](ACCEPTANCE.md)。
