@@ -1,5 +1,9 @@
 # CityScope 更新紀錄
 
+## 1.2.0
+
+[通勤試辦](https://lily09-project.github.io/CityScope/#/commute) 可比較跨河步行、歷史捷運班表與 22 路公車短段估時。查看四級可達格、逐段時間與每週通勤負擔。[範圍與實圖](docs/COMMUTE.md)
+
 ## 1.1.1
 
 新增分區查詢、硬條件、排名試算與公開報告。 [看計分示例](docs/SCORING.md) · [看效能對照](docs/SPATIAL.md)

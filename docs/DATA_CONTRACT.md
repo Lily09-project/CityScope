@@ -13,3 +13,7 @@ schema 1，model 1.0。checked 採最早擷取時間。sources 包含 URL、筆�
 ## v1.1.1
 
 [分區契約](SPATIAL.md) 增加餐飲格網 manifest、版次、SHA-256、總量與座標檢查，失敗分區退出計分。
+
+## v1.2.0
+
+通勤資料由 walk.json、walk.bin 和 transitSchedule.ts 組成。前兩者驗證 SHA-256，班表編入按需載入模組，分享驗證兩者版次。見[路網](WALK.md)與[交通](TRANSIT.md)。

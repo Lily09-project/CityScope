@@ -11,3 +11,7 @@
 ## v1.1.1
 
 建置時 partition.mjs 產生分區。tiles.ts 集中處理下載與驗證，ScoreLab 顯示試算，ScoreReport 輸出公開表格。
+
+## v1.2.0
+
+Commute.tsx 按路由載入，walk.ts 驗證本機路網，transit.ts 依班表搜尋，commuting.ts 處理轉乘與多來源可達格。JourneyMap.tsx 使用離線路網繪圖。詳見[架構與回退](COMMUTE.md)。

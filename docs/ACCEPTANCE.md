@@ -58,3 +58,7 @@ v0.1.0 的四項核心測試通過。[首次部署紀錄](https://github.com/Lil
 ## v1.1.1
 
 Python 14 項、Node 21 項、36 組路由及 27 組版面通過。見[跨市與分區](SPATIAL.md)、[Chrome 和 Edge 報告驗證](SCORING.md)。未實測 Firefox、Safari、讀屏或實體手機。
+
+## v1.2.0
+
+Python 14 項與 Node 31 項通過。Chrome、Edge 驗證[跨河與轉乘試辦](COMMUTE.md)、九種寬度、鍵盤格心、四地三目的地、公開 CSV、同頁分享、過期連結、私人落點、損壞路網及重試。另跑既有 smoke、region、scoring、spatial、routes、layout、cold。未實測 Firefox、Safari、讀屏、真機與現場搭乘。
