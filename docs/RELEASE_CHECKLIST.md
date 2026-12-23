@@ -1,4 +1,4 @@
-# CityScope 1.0.2 發布檢查
+# CityScope 1.0.3 發布檢查
 
 [首頁](../README.md) · [測試證據](ACCEPTANCE.md) · [雲端執行紀錄](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml)
 

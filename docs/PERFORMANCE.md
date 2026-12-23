@@ -7,3 +7,5 @@
 執行 `node --experimental-test-coverage --test --test-coverage-include='src/*' tests/*.test.ts`，model 與 share 合計行覆蓋率 100%，分支 94.62%。Python 另以 unittest 驗證。只統計已載入的模組，介面與瀏覽器流程另見[驗收](ACCEPTANCE.md)。
 
 後續比較須固定瀏覽器、裝置及輸入，各版本至少重跑三次，記錄中位數及尾端延遲。本輪未取得同機多次前後測。
+
+v1.0.3 本機查詢 P95 約 0.309 ms。主程式約 545 kB，仍須拆分。
