@@ -1,0 +1,667 @@
+import { useEffect, useState, useMemo } from "react";
+import { loadWalk, type Walk, type WalkCell } from "./walk.ts";
+import { dates, transitStops, version } from "./transit.ts";
+import {
+  planner,
+  assess,
+  times,
+  hours,
+  type Goal,
+  type Point,
+  type Mode,
+  type Result,
+} from "./commuting.ts";
+import type { Place } from "./model.ts";
+import JourneyMap from "./JourneyMap.tsx";
+import "./commute.css";
+const modes = {
+  both: "步行＋大眾運輸",
+  metro: "步行＋捷運",
+  bus: "步行＋公車",
+  walk: "只步行",
+};
+const cuts = [15, 30, 45, 60];
+const labels = ["公司", "學校", "家人"];
+const letters = "ABCD";
+const duration = (s: number) => Math.floor(s / 60) + " 分 " + (s % 60) + " 秒";
+const time = (s: number) =>
+  [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+const station = (i: number) => transitStops[i];
+const goal = (i: number): Goal => ({
+  point: station([5, 4, 7][i]),
+  limit: [45, 30, 60][i],
+  required: i !== 2,
+  weekly: [5, 2, 1][i],
+  time: 0,
+});
+const key = (p: Point) => p.ll.join(",");
+const publicStop = (p: Point) =>
+  !p.private && transitStops.find((s) => key(s) === key(p));
+function init(g: Walk) {
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const stop = (id: string) => transitStops.find((s) => s.id === id);
+  const origins = params.getAll("o").map(stop);
+  const targets = params.getAll("d").map((v) => {
+    const [id, t] = v.split("|");
+    return { point: stop(id), time: Number(t) };
+  });
+  const m = params.get("m") as Mode;
+  const shared = params.has("v");
+  const ok =
+    shared &&
+    params.get("v") === version + g.version &&
+    origins.length &&
+    origins.length <= 4 &&
+    origins.every(Boolean) &&
+    targets.length &&
+    targets.length <= 3 &&
+    targets.every(
+      (t) => t.point && Number.isInteger(t.time) && times[t.time],
+    ) &&
+    Object.hasOwn(modes, m);
+  return {
+    origins: ok ? (origins as Point[]) : [station(0), station(1)],
+    goals: ok
+      ? targets.map((t, i) => ({ ...goal(i), point: t.point!, time: t.time }))
+      : [goal(0)],
+    mode: ok ? m : ("both" as Mode),
+    stale: shared && !ok,
+  };
+}
+export default function Commute({ places }: { places: Place[] }) {
+  const [hash, updateHash] = useState(location.hash);
+  useEffect(() => {
+    const sync = () => updateHash(location.hash);
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const [data, set] = useState<Walk>(),
+    [error, fail] = useState(false),
+    [retry, again] = useState(0);
+  useEffect(() => {
+    let active = true;
+    fail(false);
+    loadWalk().then(
+      (g) => {
+        if (active) set(g);
+      },
+      () => {
+        if (active) fail(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [retry]);
+  if (error)
+    return (
+      <div role="alert" className="card">
+        通勤路網載入失敗或版本不符。生活圈仍可使用。{" "}
+        <button onClick={() => again((n) => n + 1)}>重試通勤資料</button>
+      </div>
+    );
+  return data ? (
+    <Study key={hash} g={data} places={places} />
+  ) : (
+    <p role="status">正在核對路網與班表版本…</p>
+  );
+}
+function Study({ g, places }: { g: Walk; places: Place[] }) {
+  const [first] = useState(() => init(g));
+  const [stale, review] = useState(first.stale);
+  const [origins, setOrigins] = useState<Point[]>(first.origins),
+    [goals, setGoals] = useState<Goal[]>(first.goals);
+  const [mode, travel] = useState<Mode>(first.mode),
+    [active, choose] = useState(0),
+    [target, pick] = useState(0),
+    [limit, cut] = useState(45);
+  const [link, share] = useState("");
+  const [clicked, cell] = useState<WalkCell | null>(null);
+  const options = useMemo(() => {
+    const list: Point[] = [
+      ...transitStops,
+      ...places.map((p) => ({ ...p, private: p.kind === "pin" })),
+      ...g.places.map((p) => ({ ...p, id: "walk" + p.name })),
+    ];
+    return list.filter((p, i) => list.findIndex((s) => s.id === p.id) === i);
+  }, [places, g]);
+  const make = useMemo(() => planner(g), [g]);
+  const origin = origins[active],
+    d = goals[target];
+  const current = useMemo(
+    () => make(origin, d.time, mode),
+    [make, origin, d.time, mode],
+  );
+  const grid = useMemo(() => current.grid(), [current]);
+  const cells = useMemo(
+    () =>
+      grid
+        .filter((c) => c.seconds <= limit * 60)
+        .sort((a, b) => a.seconds - b.seconds),
+    [grid, limit],
+  );
+  const matrix = useMemo(
+    () =>
+      origins.map((o) =>
+        goals.map((v) => make(o, v.time, mode).route(v.point)),
+      ),
+    [origins, goals, mode, make],
+  );
+  const { ranking, rows, total, covered, common } = assess(matrix, goals);
+  const end = useMemo(
+    () =>
+      clicked ? { name: "所選格心", ll: clicked.ll, id: "cell" } : d.point,
+    [clicked, d],
+  );
+  const result = useMemo(
+    () => (clicked ? current.route(end, clicked.via) : matrix[active][target]),
+    [current, clicked, end, matrix, active, target],
+  );
+  const update = (i: number, patch: Partial<Goal>) => {
+    setGoals(goals.map((v, k) => (k === i ? { ...v, ...patch } : v)));
+    cell(null);
+    share("");
+  };
+  const reset = () => {
+    cell(null);
+    share("");
+    choose(0);
+    pick(0);
+  };
+  const chooser = (title: string, p: Point, change: (v: Point) => void) => (
+    <select
+      aria-label={title}
+      value={p.id}
+      onChange={(e) => change(options.find((o) => o.id === e.target.value)!)}
+    >
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.name}
+          {o.private ? " · 私人" : ""}
+        </option>
+      ))}
+    </select>
+  );
+  function publish() {
+    const q = new URLSearchParams({ v: version + g.version, m: mode });
+    for (const p of origins)
+      if (publicStop(p))
+        q.append("o", transitStops.find((s) => key(s) === key(p))!.id);
+    for (const t of goals)
+      if (publicStop(t.point))
+        q.append(
+          "d",
+          transitStops.find((s) => key(s) === key(t.point))!.id + "|" + t.time,
+        );
+    if (!q.has("o") || !q.has("d")) {
+      share("需要至少一個可分享的公開車站起點和終點。");
+      return;
+    }
+    const url = location.origin + location.pathname + "#/commute?" + q;
+    share(url);
+    navigator.clipboard?.writeText(url).catch(() => {});
+  }
+  function csv() {
+    const rows = [
+      [
+        "起點",
+        "終點",
+        "服務日",
+        "出發",
+        "運具",
+        "單程秒數",
+        "資料性質",
+        "路網",
+        "班表",
+      ],
+    ];
+    for (const o of origins.filter(publicStop))
+      for (const t of goals.filter((x) => publicStop(x.point))) {
+        const r = make(o, t.time, mode).route(t.point);
+        rows.push([
+          o.name,
+          t.point.name,
+          dates[t.time === 3 ? 1 : 0],
+          times[t.time],
+          modes[mode],
+          typeof r === "string" ? "" : String(r.seconds),
+          typeof r === "string"
+            ? r
+            : r.estimated
+              ? "班距估算"
+              : "步行或班表試算",
+          g.version,
+          version,
+        ]);
+      }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob(["\ufeff" + rows.map((r) => r.join(",")).join("\r\n")], {
+        type: "text/csv",
+      }),
+    );
+    a.download = "CityScope-commute.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  if (stale)
+    return (
+      <section className="card">
+        這份連結的路網、班表或站點已變更，尚未套用。
+        <button
+          onClick={() => {
+            history.replaceState(null, "", "#/commute");
+            review(false);
+          }}
+        >
+          改看目前範例
+        </button>
+      </section>
+    );
+  return (
+    <section className="journeys">
+      <p>
+        雙北試辦 · 歷史班表試算，非即時預報。比較 4 個起點至 3
+        個目的地，與生活圈分數分開計算。
+      </p>
+      <div className="tripBar">
+        <select
+          aria-label="運具"
+          value={mode}
+          onChange={(e) => {
+            travel(e.target.value as Mode);
+            cell(null);
+            share("");
+          }}
+        >
+          {Object.entries(modes).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => {
+            reset();
+            setOrigins(
+              places.map((p) => ({ ...p, private: p.kind === "pin" })),
+            );
+          }}
+        >
+          帶入地圖選點
+        </button>
+        <button
+          onClick={() => {
+            reset();
+            setOrigins([station(0)]);
+            setGoals([{ ...goal(0), point: station(1) }]);
+            travel("walk");
+          }}
+        >
+          跨河步行
+        </button>
+        <button
+          onClick={() => {
+            reset();
+            setOrigins([station(10)]);
+            setGoals([{ ...goal(0), point: station(12) }]);
+            travel("bus");
+          }}
+        >
+          22 路公車
+        </button>
+        <button
+          onClick={() => {
+            reset();
+            setOrigins([station(0), station(1)]);
+            setGoals([goal(0)]);
+            travel("both");
+          }}
+        >
+          捷運轉乘
+        </button>
+      </div>
+      <div className="tripGrid">
+        <div className="tripForm">
+          <h2>從哪裡出發？</h2>
+          {origins.map((o, i) => (
+            <div className="tripOrigin" key={i}>
+              <button
+                aria-pressed={i === active}
+                onClick={() => {
+                  choose(i);
+                  cell(null);
+                }}
+              >
+                {letters[i]}
+              </button>
+              {chooser("起點 " + letters[i], o, (p) => {
+                setOrigins(origins.map((v, k) => (i === k ? p : v)));
+                choose(i);
+                cell(null);
+                share("");
+              })}
+              {origins.length > 1 && (
+                <button
+                  aria-label={"移除起點 " + letters[i]}
+                  onClick={() => {
+                    reset();
+                    setOrigins(origins.filter((_, k) => k !== i));
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          {origins.length < 4 && (
+            <button
+              onClick={() => {
+                setOrigins([
+                  ...origins,
+                  transitStops.find(
+                    (s) => !origins.some((v) => key(v) === key(s)),
+                  )!,
+                ]);
+                share("");
+              }}
+            >
+              ＋ 起點
+            </button>
+          )}
+          <h2>要去哪裡？</h2>
+          {goals.map((v, i) => (
+            <div key={i} className="tripGoal">
+              <div className="tripOrigin">
+                <button
+                  aria-pressed={i === target}
+                  onClick={() => {
+                    pick(i);
+                    cell(null);
+                  }}
+                >
+                  {labels[i]}
+                </button>
+                {chooser("目的地 " + labels[i], v.point, (p) => {
+                  pick(i);
+                  update(i, { point: p });
+                })}
+              </div>
+              <div className="tripBar">
+                <select
+                  aria-label={labels[i] + "出發"}
+                  value={v.time}
+                  onChange={(e) => {
+                    pick(i);
+                    update(i, { time: +e.target.value });
+                  }}
+                >
+                  {times.map((t, k) => (
+                    <option key={k} value={k}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={v.required}
+                    onChange={(e) => update(i, { required: e.target.checked })}
+                  />{" "}
+                  必要
+                </label>
+              </div>
+              <div className="tripBar">
+                {(["limit", "weekly"] as const).map((k, j) => (
+                  <label key={k}>
+                    {j ? "每週趟數" : "上限分鐘"}{" "}
+                    <input
+                      type="number"
+                      min={j ? 0 : 1}
+                      max={j ? 70 : 360}
+                      value={v[k]}
+                      onChange={(e) =>
+                        update(i, {
+                          [k]: Math.max(
+                            j ? 0 : 1,
+                            Math.min(j ? 70 : 360, Math.round(+e.target.value)),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="tripBar">
+            {goals.length < 3 && (
+              <button
+                onClick={() => {
+                  setGoals([...goals, goal(goals.length)]);
+                  share("");
+                }}
+              >
+                ＋ 目的地
+              </button>
+            )}
+            {goals.length > 1 && (
+              <button
+                onClick={() => {
+                  reset();
+                  setGoals(goals.slice(0, -1));
+                }}
+              >
+                移除末項
+              </button>
+            )}
+          </div>
+          <small>
+            按起點字母及目的地名稱切換行程。每週趟數以單程計，0 趟略過該項。
+          </small>
+        </div>
+        <div className="tripView">
+          <div className="tripBar">
+            {cuts.map((t) => (
+              <button
+                key={t}
+                aria-pressed={limit === t}
+                onClick={() => {
+                  cut(t);
+                  cell(null);
+                }}
+              >
+                {t} 分
+              </button>
+            ))}
+            <b id="cellCount">{cells.length} 格</b>
+          </div>
+          <JourneyMap
+            graph={g}
+            origin={origin}
+            dest={end}
+            result={result}
+            cells={cells}
+            select={cell}
+          />
+          <div className="tripLegend">
+            {cuts.map((t) => (
+              <span key={t}>≤ {t} 分</span>
+            ))}
+          </div>
+          <small>
+            範圍為試辦路網的可達格心，空白含缺資料。深藍實線為步行，橘色虛線只連接上下車點。
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              © OpenStreetMap contributors · ODbL
+            </a>
+          </small>
+          <details>
+            <summary>可達格清單 · 依時間排序</summary>
+            <div className="tripCells">
+              {cells.map((c, i) => (
+                <button key={i} onClick={() => cell(c)}>
+                  格 {grid.indexOf(c) + 1} · {duration(c.seconds)}
+                </button>
+              ))}
+            </div>
+          </details>
+          {clicked && <button onClick={() => cell(null)}>回到原目的地</button>}
+          <Journey
+            result={result}
+            from={origin.name}
+            to={end.name}
+            index={d.time}
+          />
+        </div>
+      </div>
+      <section className="tripTable">
+        <h2>每週通勤比較</h2>
+        <p>
+          可共同比較 {covered} / {total} 趟。
+          {goals
+            .filter((_, i) => !common[i])
+            .map((v) => v.point.name)
+            .join("、")}
+          {common.some((c) => !c) && " 未列入共同時間。"}
+        </p>
+        {ranking.length ? (
+          <ol>
+            {ranking.map((r, i) => (
+              <li key={r.i}>
+                {r.seconds === ranking[i - 1]?.seconds ? "同分 · " : ""}
+                {letters[r.i]} {origins[r.i].name} · {duration(r.seconds)}／週
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>至少需要兩個符合必要條件的起點及共同有效趟數，暫停排名。</p>
+        )}
+        {rows.map((r) => (
+          <div key={r.i} className="tripRow">
+            <b>
+              {letters[r.i]} · {origins[r.i].name}　{r.status}
+            </b>
+            {r.routes.map((x, i) => (
+              <button
+                key={i}
+                onClick={() => {
+                  choose(r.i);
+                  pick(i);
+                  cell(null);
+                }}
+              >
+                {labels[i]} ·{" "}
+                {typeof x === "string" ? "" : duration(x.seconds) + " · "}
+                {goals[i].weekly ? r.reasons[i] : "略過"}
+              </button>
+            ))}
+          </div>
+        ))}
+        <div className="tripBar">
+          <button onClick={publish}>分享公開車站</button>
+          <button
+            disabled={
+              !origins.some(publicStop) ||
+              !goals.some((v) => publicStop(v.point))
+            }
+            onClick={csv}
+          >
+            公開行程 CSV
+          </button>
+        </div>
+        {link && <output>{link}</output>}
+        <small>
+          只分享公開試辦車站、出發時窗、運具及版本。私人位置、用途、趟數、限制與排名不匯出。重開後套用預設條件。
+        </small>
+      </section>
+      <details>
+        <summary>涵蓋範圍、來源與限制</summary>
+        <p>
+          臺北大眾捷運股份有限公司（政府資料開放授權條款第 1 版）、
+          <a
+            href="https://ebus.gov.taipei/Route/StopsOfRoute?routeid=0100002200"
+            target="_blank"
+            rel="noreferrer"
+          >
+            大臺北公車 22 路
+          </a>
+          。捷運採發車時刻及站內步行假設。公車依班距中點與模型車速推算，估算結果不列入精確比較。步行每秒
+          1.2 公尺，未計號誌、坡度或臨時施工。最多步行 1,200
+          公尺至首站，另比較直接步行。只在選定入口及班表內尋找較快方案。私人位置若無法接入，請改選已驗證入口。
+        </p>
+        <p>
+          路網 {g.version} · 班表 {version} · 歷史服務日 {dates.join(" / ")} ·
+          臺灣時間
+        </p>
+      </details>
+    </section>
+  );
+}
+function Journey({
+  result: r,
+  from,
+  to,
+  index,
+}: {
+  result: Result | string;
+  from: string;
+  to: string;
+  index: number;
+}) {
+  let at = hours[index] * 3600;
+  return (
+    <section className="tripDetail">
+      <h2>
+        {from} → {to}
+      </h2>
+      {typeof r === "string" ? (
+        <p role="status">{r}。請改選試辦車站。</p>
+      ) : (
+        <>
+          <strong>{duration(r.seconds)}</strong>　{dates[index === 3 ? 1 : 0]} ·{" "}
+          {time(at)} → {time(at + r.seconds)}
+          <p>
+            {r.estimated
+              ? "22 路班距與車程估算 · 不列入精確排名"
+              : r.legs.some((l) => l.kind === "ride")
+                ? "歷史班表 · 站內步行為估時"
+                : "直接步行 · 每秒 1.2 公尺"}
+          </p>
+          <ol>
+            {r.legs.map((l, i) => {
+              const start = at;
+              at += l.seconds;
+              return (
+                <li key={i}>
+                  <b>
+                    {time(start)}　
+                    {{ walk: "步行", ride: "乘車", wait: "候車" }[l.kind]} ·{" "}
+                    {duration(l.seconds)}
+                  </b>
+                  <br />
+                  {l.from}
+                  {l.to !== l.from ? " → " + l.to : ""}　{l.line}
+                </li>
+              );
+            })}
+          </ol>
+          {r.paths.map((v, i) => (
+            <details key={i}>
+              <summary>
+                步行 {Math.round(v.meters)} m · 橋梁路段 {v.bridges.length} ·
+                階梯路段 {v.steps.length}
+              </summary>
+              OSM 路段編號 {v.ways.join(" → ")}
+            </details>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}

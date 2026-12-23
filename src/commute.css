@@ -1,0 +1,180 @@
+.journeys {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.tripBar,
+.tripOrigin,
+.tripRow,
+.tripLegend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.tripOrigin {
+  flex-wrap: nowrap;
+}
+.tripOrigin select {
+  flex: 1;
+  min-width: 0;
+}
+.journeys button,
+.journeys select,
+.journeys input {
+  font-size: 14px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.journeys button[aria-pressed="true"],
+.journeys button:hover {
+  background: var(--blue);
+  color: white;
+}
+.journeys input[type="number"] {
+  width: 68px;
+}
+.tripGrid {
+  display: grid;
+  grid-template-columns: minmax(300px, 34%) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tripForm,
+.tripView,
+.tripTable {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  min-width: 0;
+}
+.tripTable {
+  margin: 18px 0;
+}
+.tripGoal,
+.tripDetail,
+.tripRow {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 10px;
+}
+.tripGrid h2,
+.tripTable h2 {
+  font-size: 18px;
+  margin: 8px 0;
+}
+.journeys summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: bold;
+  padding: 8px 0;
+}
+.tripDetail strong {
+  font-size: 26px;
+  color: var(--blue);
+}
+.tripDetail li {
+  padding: 8px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tripDetail ol {
+  padding-left: 22px;
+}
+.tripRow b {
+  margin-right: auto;
+}
+.tripLegend {
+  font-size: 13px;
+  justify-content: space-evenly;
+}
+.tripLegend span:before {
+  content: "";
+  display: inline-block;
+  border-radius: 50%;
+  background: #0a7161;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+}
+.tripLegend span:nth-child(2):before {
+  background: #1c8aaf;
+}
+.tripLegend span:nth-child(3):before {
+  background: #4977ce;
+}
+.tripLegend span:nth-child(4):before {
+  background: #8660b9;
+}
+.journeyMap {
+  height: 340px;
+  isolation: isolate;
+  border-radius: 14px;
+  background-color: #e9eff4;
+  background-image:
+    linear-gradient(#dae4ec 1px, transparent 1px),
+    linear-gradient(90deg, #dae4ec 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+.tripPin {
+  background: #10438a;
+  color: white;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid white;
+  font-weight: bold;
+  box-shadow: 0 3px 8px #14304955;
+}
+.tripPin.arrival {
+  background: #b24c1d;
+}
+.tripCells {
+  max-height: 180px;
+  overflow: auto;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.dark :is(.tripForm, .tripTable, .tripView) {
+  background: #15293a;
+}
+@media (max-width: 900px) {
+  .tripGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tripForm,
+  .tripView,
+  .tripTable {
+    padding: 12px;
+  }
+  .journeyMap {
+    height: 280px;
+  }
+}
+@media (max-width: 460px) {
+  header nav a {
+    font-size: 12px;
+    padding: 0;
+  }
+  .journeys button,
+  .journeys select {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .tripBar {
+    gap: 5px;
+  }
+}
+@media (max-width: 350px) {
+  header nav a {
+    font-size: 11px;
+  }
+}
+@media print {
+  .journeys {
+    display: none;
+  }
+}

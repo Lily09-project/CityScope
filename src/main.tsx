@@ -50,13 +50,14 @@ import "./theme";
 
 const root = createRoot(document.getElementById("root")!);
 const letter = (i: number) => String.fromCharCode(65 + i);
-const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法"];
-const routes = ["/", "/compare", "/areas", "/data"];
+const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法", "通勤"];
+const routes = ["/", "/compare", "/areas", "/data", "/commute"];
 const symbols = [TrainFront, Bike, Trees, Utensils];
 const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
 const route = () =>
   Math.max(0, routes.indexOf(location.hash.slice(1).split("?")[0]));
 const MapPanel = routeComponent(() => import("./Map.tsx"), route() === 0);
+const Commute = routeComponent(() => import("./Commute.tsx"), route() === 4);
 const Report = routeComponent(() => import("./Report.tsx"), route() === 3);
 const go = (i: number) => {
   location.hash = routes[i];
@@ -637,7 +638,13 @@ function boot(data: Data) {
           </a>
           <nav aria-label="主要導覽">
             {tabs.map((title, i) => {
-              const Icon = [MapIcon, ChartNoAxesColumn, MapPin, Database][i];
+              const Icon = [
+                MapIcon,
+                ChartNoAxesColumn,
+                MapPin,
+                Database,
+                TrainFront,
+              ][i];
               return (
                 <a
                   href={"#" + routes[i]}
@@ -1353,6 +1360,11 @@ function boot(data: Data) {
                   ))}
                 </div>
               </section>
+            )}
+            {page === 4 && (
+              <Deferred name="通勤試辦">
+                <Commute places={places} />
+              </Deferred>
             )}
             {page === 3 && (
               <Deferred name="資料報告">
