@@ -129,6 +129,7 @@ em {
 }
 .explore {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: clamp(370px, 32%, 465px) 1fr;
   height: calc(100dvh - 70px);
 }
@@ -548,10 +549,13 @@ th:first-child {
   background: #163656;
 }
 .shade {
-  inset: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  padding: 0;
+}
+.shade::backdrop {
   background: #1238;
-  display: grid;
-  place-items: center;
 }
 .shade button {
   width: 100%;
@@ -776,5 +780,119 @@ th:first-child {
   }
   .place.closed {
     display: none;
+  }
+}
+.viewbar {
+  display: flex;
+  grid-column: 1/-1;
+  align-items: center;
+  background: white;
+  padding: 5px 3%;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  z-index: 1003;
+}
+.viewbar button {
+  border: 0;
+  min-height: 44px;
+}
+.viewbar button[aria-pressed="true"] {
+  background: #eaf3ff;
+  color: #135dc7;
+}
+.viewbar strong {
+  margin-left: auto;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.explore.mapOnly,
+.explore.infoOnly {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mapOnly aside,
+.infoOnly .mapwrap {
+  display: none;
+}
+.infoOnly aside {
+  width: 100%;
+  max-width: 760px;
+  margin: auto;
+  height: 100%;
+}
+.mapbar {
+  z-index: 850;
+}
+.layerBox {
+  max-height: min(215px, calc(100dvh - 205px));
+  overflow: auto;
+}
+.layerBox label {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map:focus-visible {
+  outline-offset: -4px;
+}
+.picker:focus-within {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+.mapbuttons button,
+.mapbar button {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 1100px) {
+  .date {
+    display: none;
+  }
+  header {
+    justify-content: space-between;
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .viewbar {
+    order: -2;
+    position: sticky;
+    top: 0;
+    padding: 4px 8px;
+  }
+  .viewbar button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 6px;
+    flex-shrink: 0;
+  }
+  .viewbar strong {
+    font-size: 12px;
+  }
+  .mapOnly .mapwrap {
+    height: calc(100dvh - 136px);
+  }
+  .mapwrap {
+    min-height: 315px;
+  }
+  .mapwrap,
+  .picker,
+  .switcher,
+  .fold {
+    scroll-margin-top: 60px;
+  }
+  .switcher button {
+    min-height: 44px;
+    min-width: 40px;
+  }
+  .layerBox {
+    max-height: 215px;
+  }
+  .key {
+    max-width: calc(100% - 78px);
+  }
+  .message {
+    top: 145px;
   }
 }

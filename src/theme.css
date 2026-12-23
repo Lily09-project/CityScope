@@ -1,0 +1,84 @@
+#theme {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid currentColor;
+  border-radius: 9px;
+  cursor: pointer;
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid #cd791e;
+  outline-offset: 2px;
+}
+@media print {
+  #theme {
+    display: none;
+  }
+}
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    color: #e6f0ff;
+    background: #0d1927;
+    --line: #395066;
+    --blue: #95c7ff;
+    --muted: #b1c5da;
+  }
+  .dark
+    :is(
+      button,
+      select,
+      header,
+      aside,
+      .results,
+      .mapbuttons button,
+      .mapbar button,
+      .key,
+      .layerBox,
+      .card,
+      td:first-child,
+      th:first-child,
+      .viewbar
+    ) {
+    background: #18293b;
+  }
+  .dark :is(.logo, .viewbar strong, .switcher svg) {
+    color: #daebff;
+  }
+  .dark
+    :is(
+      .picker,
+      details,
+      .qualityGrid article,
+      .score > div,
+      .scroll tr > :first-child,
+      .key .radius
+    ) {
+    background: #22374c;
+  }
+  .dark
+    :is(
+      em,
+      .note,
+      .switcher .chosen,
+      button:hover,
+      a:hover,
+      .viewbar button[aria-pressed="true"]
+    ) {
+    background: #284562;
+    color: #d7ebff;
+  }
+  .dark :is(.logo svg, .cta, button.blue) {
+    background: #195ebc;
+    color: white;
+  }
+  .dark .leaflet-container {
+    color: #18293b;
+    color-scheme: light;
+  }
+  .dark .leaflet-container button {
+    background: white;
+    color: #163656;
+  }
+}

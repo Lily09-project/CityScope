@@ -28,6 +28,7 @@ try {
   ]) {
     const page = await browser.newPage({
       viewport: { width, height },
+      colorScheme: "light",
       isMobile: width < 500,
       hasTouch: width < 500,
     });
@@ -50,6 +51,15 @@ try {
     }
     await page.locator(".metric").first().waitFor();
     await capture();
+    await page.locator("#theme").click();
+    assert.equal(await page.locator("html.dark").count(), 1);
+    if (captures && name === "desktop")
+      await page.screenshot({ path: "docs/screenshots/dark.png" });
+    await page.reload();
+    await page.locator("#theme").waitFor();
+    assert.equal(await page.locator("html.dark").count(), 1);
+    await page.locator("#theme").click();
+    assert.equal(await page.locator("html.dark").count(), 0);
     if (name === "desktop" && process.env.BENCH) {
       const timings = await page.evaluate(async () => {
         const entries = performance.getEntriesByType("resource");

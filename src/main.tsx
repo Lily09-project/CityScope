@@ -1,9 +1,11 @@
 import { parseShare, type Share } from "./share.ts";
 import { Quality } from "./Quality.tsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MapPinned,
+  Columns2,
+  List,
   Map as MapIcon,
   ChartNoAxesColumn,
   Database,
@@ -38,6 +40,7 @@ import {
 import type { Place, XY, Data, Details, Score } from "./model.ts";
 import { MapPanel, palette } from "./Map.tsx";
 import "./style.css";
+import "./theme";
 
 const root = createRoot(document.getElementById("root")!);
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -117,6 +120,8 @@ function boot(data: Data) {
 
     const [personal, setPersonal] = useState(false);
     const [collapsed, collapse] = useState(false);
+    const [view, setView] = useState("split");
+    const dialog = useRef<HTMLDialogElement>(null);
     const [page, setPage] = useState(route);
     const [list, setList] = useState<Details[]>(() => start.map(inspect));
     const [active, setActive] = useState(0);
@@ -132,11 +137,19 @@ function boot(data: Data) {
       shared && !review ? "已載入公開地標，未含私人價格。" : "",
     );
     const [replace, setReplace] = useState<Place | null>(null);
+    useEffect(() => {
+      if (!replace) return;
+      const modal = dialog.current!;
+      modal.showModal();
+      return () => modal.close();
+    }, [replace]);
     const [pickArea, setArea] = useState("大安區");
     const [grid, setGrid] = useState(false);
     useEffect(() => {
       const change = () => {
         setPage(route());
+        setView("split");
+        setReplace(null);
         search(false);
         window.scrollTo(0, 0);
       };
@@ -384,14 +397,24 @@ function boot(data: Data) {
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
     }
     const picker = (
-      <div className="picker">
+      <div
+        className="picker"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) search(false);
+        }}
+      >
         <Search />
         <input
           aria-label="搜尋地點"
+          aria-expanded={searching}
+          aria-controls={searching ? "search-results" : undefined}
+          role="combobox"
+          aria-haspopup="dialog"
           placeholder="搜尋捷運站、公園、行政區…"
           value={query}
           onFocus={() => search(true)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Escape") search(false);
             if (e.key === "Enter" && results[0]) select(results[0]);
           }}
@@ -405,7 +428,12 @@ function boot(data: Data) {
             <button aria-label="關閉搜尋" onClick={() => search(false)}>
               <X />
             </button>
-            <div className="results">
+            <div
+              className="results"
+              id="search-results"
+              role="dialog"
+              aria-label="搜尋結果"
+            >
               {!results.length && <p>沒有符合的地標，可改用地圖落點。</p>}
               {results.map((p) => (
                 <button key={p.id} onClick={() => select(p)}>
@@ -423,7 +451,7 @@ function boot(data: Data) {
       <div className="switcher">
         {list.map((l, i) => (
           <div key={l.p.id} className={active === i ? "chosen" : ""}>
-            <button onClick={() => setActive(i)}>
+            <button aria-pressed={active === i} onClick={() => setActive(i)}>
               <b style={{ background: palette[i] }}>{letter(i)}</b>
               {l.p.name}
             </button>
@@ -528,12 +556,13 @@ function boot(data: Data) {
             <MapPinned />
             CityScope
           </a>
-          <nav>
+          <nav aria-label="主要導覽">
             {tabs.map((title, i) => {
               const Icon = [MapIcon, ChartNoAxesColumn, MapPin, Database][i];
               return (
                 <a
                   href={"#" + routes[i]}
+                  aria-current={page === i ? "page" : undefined}
                   key={title}
                   className={page === i ? "here" : ""}
                 >
@@ -548,6 +577,9 @@ function boot(data: Data) {
             臺北市　·　快照 {date}
             {dormant ? "（待更新）" : overdue ? "（公園待更新）" : ""}
           </a>
+          <button id="theme" type="button">
+            深色
+          </button>
         </header>
         {message && (
           <button className="message" onClick={() => setMessage("")}>
@@ -556,9 +588,14 @@ function boot(data: Data) {
           </button>
         )}
         {replace && (
-          <div className="shade">
+          <dialog
+            className="shade"
+            ref={dialog}
+            aria-labelledby="replace-title"
+            onCancel={() => setReplace(null)}
+          >
             <section className="card">
-              <h2>選擇要替換的地點</h2>
+              <h2 id="replace-title">選擇要替換的地點</h2>
               {list.map((l, i) => (
                 <button
                   key={i}
@@ -581,11 +618,44 @@ function boot(data: Data) {
               ))}
               <button onClick={() => setReplace(null)}>取消</button>
             </section>
-          </div>
+          </dialog>
         )}
         {page === 0 ? (
-          <div className="explore">
-            <aside>
+          <div className={"explore " + view}>
+            <div className="viewbar" role="group" aria-label="探索版面">
+              {(
+                [
+                  ["split", "並列", Columns2],
+                  ["mapOnly", "地圖", MapIcon],
+                  ["infoOnly", "資訊", List],
+                ] as const
+              ).map(([id, label, Icon]) => (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={view === id}
+                  aria-controls={
+                    id === "mapOnly"
+                      ? "map-panel"
+                      : id === "infoOnly"
+                        ? "info-panel"
+                        : "map-panel info-panel"
+                  }
+                  onClick={() => {
+                    setView(id);
+                    if (id === "infoOnly") collapse(false);
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+              <strong aria-live="polite" aria-atomic="true">
+                {letter(active)} · {d.p.name}
+              </strong>
+            </div>
+            <aside id="info-panel" aria-label="生活圈資訊">
               <div className="heading">
                 <h1>探索生活圈</h1>
                 {data.retained?.includes("parks") && (
@@ -599,12 +669,16 @@ function boot(data: Data) {
               {switcher}
               <button
                 className="fold"
+                aria-controls="place-details"
                 aria-expanded={!collapsed}
                 onClick={() => collapse(!collapsed)}
               >
                 {collapsed ? "查看生活圈明細" : "收合生活圈明細"}
               </button>
-              <div className={"place " + (collapsed ? "closed" : "")}>
+              <div
+                id="place-details"
+                className={"place " + (collapsed ? "closed" : "")}
+              >
                 <small>
                   {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
                 </small>
