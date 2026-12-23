@@ -21,6 +21,32 @@ export function Quality({ data }: { data: Data }) {
                 {data.retained?.includes(key) ? "沿用前版" : "擷取日期"}　
                 {source?.fetched.slice(0, 10) ?? "未記錄"}
               </small>
+              {key === "parks" && (
+                <small>
+                  {data.parkCheck ? (
+                    <>
+                      {data.parkCheck.source} ·{" "}
+                      {
+                        {
+                          reuse: "沿用有效快照",
+                          fallback: "更新失敗，保留快照",
+                          loaded: "已載入",
+                        }[data.parkCheck.state]
+                      }
+                      <br />
+                      檢查於{" "}
+                      {data.parkCheck.checked.slice(0, 16).replace("T", " ")}
+                    </>
+                  ) : (
+                    "既有快照"
+                  )}
+                  {source &&
+                    Date.now() - Date.parse(source.fetched) >= 604800000 &&
+                    " · 已達七天，待更新"}
+                  <br />
+                  僅指公園點位，面積另計。
+                </small>
+              )}
               <p>
                 採用 {count.toLocaleString("zh-TW")}／
                 {rows.toLocaleString("zh-TW")} 筆

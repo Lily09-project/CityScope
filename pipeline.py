@@ -51,7 +51,7 @@ def download(name, url, offline):
         if name == "parks":
             rows = json.loads(data)
             if not isinstance(rows, list) or len(rows) < 100 or not all(
-                isinstance(r, dict) and {"pm_name", "pm_Longitude", "pm_Latitude"} <= r.keys()
+                isinstance(r, dict) and isinstance(r.get("pm_name"), str) and {"pm_name", "pm_Longitude", "pm_Latitude"} <= r.keys()
                 for r in rows
             ):
                 raise ValueError("Invalid park schema")
@@ -204,9 +204,12 @@ def fetch(key, url, offline):
     for attempt in range(2):
         try:
             return download(key, url, False)
+        except ValueError:
+            print("Invalid park response, keeping verified layer")
+            return None
         except requests.RequestException as error:
             status = error.response.status_code if error.response is not None else None
-            if status and status < 500 and status != 408:
+            if status and status < 500 and status not in (408, 429):
                 break
             if not attempt:
                 time.sleep(1)
@@ -230,6 +233,7 @@ def newest_layer(previous, published, now):
             and info["url"] == URLS["parks"] and info["rows"] == counts[0]
             and len(counts) == 3 and all(type(n) is int and n >= 0 for n in counts)
             and counts[2] == len(points) and counts[0] >= len(points)
+            and len(set(map(tuple, points))) == len(points) and previous["places"]["parks"]
             and .8 <= len(points)/len(previous["places"]["parks"]) <= 1.5
             and len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
             and park_time(previous) < park_time(published) <= now
@@ -266,6 +270,7 @@ def main():
     urls=dict(URLS)
     out=Path("public/taipei.json")
     previous=json.loads(out.read_text(encoding="utf8")) if out.exists() else None
+    origin = "snapshot"
     if previous and args.published and not args.offline:
         for source,url in [
             ("Pages","https://lily09-project.github.io/CityScope/taipei.json"),
@@ -278,14 +283,19 @@ def main():
                 if candidate is not previous:
                     print("Newer verified park layer from",source,park_time(candidate))
                     previous=candidate
+                    origin=source
             except (requests.RequestException, ValueError):
                 print(source,"unavailable, keeping validated baseline")
         local_feed=Path(".local/park-source/parks.json")
         if local_feed.is_file():
-            candidate=newest_layer(previous,json.loads(local_feed.read_text(encoding="utf8")),now)
+            try:
+                candidate=newest_layer(previous,json.loads(local_feed.read_text(encoding="utf8")),now)
+            except (ValueError, OSError):
+                candidate=previous
             if candidate is not previous:
                 print("Newer verified park layer from checkout",park_time(candidate))
                 previous=candidate
+                origin="park-data"
     reuse=bool(previous and args.reuse_parks and not args.offline and not park_due(previous,now))
     if reuse:
         del urls["parks"]
@@ -303,6 +313,10 @@ def main():
     counts["areas"] = len(snapshot["areas"])
     snapshot["sources"] = {k:dict(url=urls[k],rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k in raw}
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
+    if "parks" in raw and previous and not args.offline:
+        if newest_layer(previous,snapshot,datetime.now(TAIPEI)) is previous:
+            print("Rejected anomalous or non-newer park data")
+            del raw["parks"]
     if "parks" not in raw:
         if not previous:
             raise ValueError("No valid park layer")
@@ -310,6 +324,10 @@ def main():
         if not reuse:
             snapshot["retained"]=["parks"]
             print("::warning::Park refresh failed. Last successful fetch",park_time(previous))
+    snapshot["parkCheck"] = dict(
+        source=origin if "parks" not in raw else ("offline" if args.offline else "API"),
+        checked=datetime.now(TAIPEI).isoformat(timespec="minutes"),
+        state="reuse" if reuse else "fallback" if "retained" in snapshot else "loaded")
     print("Park layer", "verified cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
     snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
     snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]
