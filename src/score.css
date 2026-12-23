@@ -1,0 +1,67 @@
+.lab summary {
+  justify-content: flex-start;
+  padding: 8px 0;
+  color: #12549f;
+  cursor: pointer;
+}
+.lab summary::before {
+  content: "＋";
+}
+.lab details[open] > summary::before {
+  content: "－";
+}
+.lab details {
+  border-top: 1px solid var(--line);
+}
+.lab .scenario,
+.lab .contrib {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.lab .scenario button {
+  flex-shrink: 0;
+}
+.lab .contrib > div {
+  flex: 1;
+  background: #eef3fa;
+}
+.lab .contrib i {
+  display: block;
+  height: 10px;
+}
+.lab .charts > svg {
+  width: min(100%, 430px);
+  height: auto;
+  display: block;
+  margin: 8px auto;
+  font-size: 11px;
+  fill: #344b60;
+}
+.lab caption {
+  padding: 10px;
+}
+.publicPrint {
+  display: none;
+}
+@media print {
+  main:has(.publicPrint) > :not(.publicPrint) {
+    display: none !important;
+  }
+  .publicPrint {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .publicPrint th,
+  .publicPrint td {
+    font-size: 9pt;
+    padding: 4px;
+  }
+}
+
+.lab .charts strong {
+  margin-right: 16px;
+}

@@ -28,6 +28,8 @@ export default function MapPanel({
     map = useRef<L.Map | null>(null);
   const [layers, setLayers] = useState<Kind[]>(["metro", "parks"]);
   const [street, setStreet] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [opacity, setOpacity] = useState({
     metro: 94,
     bike: 94,
@@ -96,6 +98,7 @@ export default function MapPanel({
     };
   }, []);
   useEffect(() => {
+    setUnavailable(false);
     if (!street || selected.kind === "pin") return;
     const layer = L.tileLayer(
       "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -104,13 +107,16 @@ export default function MapPanel({
           '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
         maxZoom: 19,
       },
-    ).addTo(map.current!);
+    )
+      .on("tileerror", () => setUnavailable(true))
+      .addTo(map.current!);
     tile.current = layer;
     return () => {
+      layer.off("tileerror");
       tile.current = null;
       layer.remove();
     };
-  }, [street, selected.kind]);
+  }, [street, selected.kind, attempt]);
   useEffect(() => {
     const m = map.current!;
     const group = L.layerGroup().addTo(m);
@@ -246,7 +252,7 @@ export default function MapPanel({
           aria-expanded={options}
         >
           <Layers />
-          圖層
+          圖層{unavailable ? " · 底圖不全" : ""}
         </button>
         {options && (
           <div
@@ -284,6 +290,11 @@ export default function MapPanel({
             </label>
             {street && selected.kind !== "pin" && slider("street", "街道底圖")}
             <small>開啟後向 OSM 請求可見區域圖磚</small>
+            {unavailable && street && selected.kind !== "pin" && (
+              <button onClick={() => setAttempt((n) => n + 1)}>
+                重試街道底圖
+              </button>
+            )}
           </div>
         )}
       </div>

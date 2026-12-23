@@ -1,3 +1,5 @@
+import { ScoreLab } from "./ScoreLab.tsx";
+import { PublicPrint, savePng } from "./ScoreReport.tsx";
 import { combine, circle } from "./twin.ts";
 import { parseShare, type Share } from "./share.ts";
 import { createSearch } from "./search.ts";
@@ -33,7 +35,8 @@ import {
   validateData,
   compare,
   priceScore,
-  sensitivity,
+  conditions,
+  tied,
   labels,
   presets,
   project,
@@ -66,7 +69,13 @@ const raw = (d: Details) => [
         ? Math.round(s.d) + " m"
         : "超過 " + s.max + " m",
   ),
-  d.values[3] === null ? "涵蓋不足" : "約 " + d.estimate + " 處",
+  d.foodStatus === "loading"
+    ? "載入中"
+    : d.foodStatus === "failed"
+      ? "載入失敗"
+      : d.values[3] === null
+        ? "涵蓋不足"
+        : "約 " + d.estimate + " 處",
 ];
 function boot(data: Data) {
   const spatial = prepare(data);
@@ -120,8 +129,11 @@ function boot(data: Data) {
     }, [sheet, view]);
     const dialog = useRef<HTMLDialogElement>(null);
     const [page, setPage] = useState(route);
-    const [list, setList] = useState<Details[]>(() => start.map(inspect));
-    const places = useMemo(() => list.map((x) => x.p), [list]);
+    const [selected, setList] = useState<Details[]>(() => start.map(inspect));
+    const [epoch, refresh] = useState(0);
+    const [retry, setRetry] = useState(0);
+    const places = useMemo(() => selected.map((x) => x.p), [selected]);
+    const list = useMemo(() => places.map(inspect), [places, epoch]);
     const [active, setActive] = useState(0);
     const [query, setQuery] = useState("");
     const [cursor, setCursor] = useState(0);
@@ -145,6 +157,25 @@ function boot(data: Data) {
     const [pickArea, setArea] = useState("大安區");
     const [grid, setGrid] = useState(false);
     const [radius, setRadius] = useState(500);
+    useEffect(() => {
+      const { tiles } = spatial;
+      if (!tiles || page > 1) return;
+      let current = true;
+      const keys = places.some((p) => p.kind === "pin")
+        ? tiles.all
+        : places.flatMap((p, i) =>
+            tiles.ids(
+              p.xy,
+              36 + (page === 0 && active === i ? Math.max(radius, 500) : 500),
+            ),
+          );
+      void tiles.load(keys).then(() => {
+        if (current) refresh((n) => n + 1);
+      });
+      return () => {
+        current = false;
+      };
+    }, [places, page, active, radius, retry]);
     useEffect(() => {
       const change = () => {
         setPage(route());
@@ -170,18 +201,14 @@ function boot(data: Data) {
       priceScore(money[l.p.id], budget),
       ...l.values,
     ]);
-    const flags = list.map((l) => {
-      if (strict && priced && money[l.p.id] > budget) return "超出預算";
-      if (limit && l.stations[0].partial) return "待確認";
-      if (limit && l.stations[0].d > limit) return "超出距離";
-      if (priced && !(money[l.p.id] > 0 && budget > 0)) return "待補價格";
-      return "";
-    });
+    const flags = list.map((l) =>
+      conditions(l.stations[0], limit, money[l.p.id], budget, strict, priced),
+    );
     const included = list.map((_, i) => i).filter((i) => !flags[i]);
     const eligible = included.map((i) => scores[i]);
     const comparison = compare(eligible, effective);
-    const ranked = comparison.valid && included.length > 1;
-    const changes = sensitivity(eligible, effective);
+    const pending = list.some((l) => l.foodStatus === "loading");
+    const ranked = !pending && comparison.valid && included.length > 1;
     const order = ranking(comparison);
     function favorite(op: "save" | "load" | "clear") {
       const key = "cityscope-v1";
@@ -316,7 +343,8 @@ function boot(data: Data) {
         return;
       }
       safe.forEach((l) => s.append("p", l.p.id));
-      s.set("w", prefs.join(","));
+      s.set("w", [0, ...prefs.slice(1)].join(","));
+      url.search = "";
       s.set("v", revision);
       s.set("model", data.model);
       s.set("mode", "nearby");
@@ -336,13 +364,15 @@ function boot(data: Data) {
           .catch(() => window.prompt("複製分享連結", url.href));
       }
     }
-    function exportCsv() {
+    function report(personal = false) {
       const csv = [
         [
           "地點",
           "行政區",
           ...labels.slice(1),
           "周邊分數",
+          "共同覆蓋率",
+          ...labels.slice(1).map((l) => l + "貢獻"),
           "資料批次日期",
           "公園日期",
           "快照識別碼",
@@ -364,6 +394,12 @@ function boot(data: Data) {
           l.area || "",
           ...raw(l),
           scoreText(result.totals[i]),
+          Number((result.coverage * 100).toFixed(3)) + "%",
+          ...result.contributions[i]
+            .slice(1)
+            .map((n, k) =>
+              result.valid && result.normalized[k + 1] ? n.toFixed(2) : "—",
+            ),
           date,
           parkDate.slice(0, 10),
           revision,
@@ -382,7 +418,10 @@ function boot(data: Data) {
             : []),
         ]),
       );
-      const text = csv
+      return csv;
+    }
+    function exportCsv() {
+      const text = report(personal)
         .map((r) =>
           r
             .map(
@@ -621,6 +660,17 @@ function boot(data: Data) {
             深色
           </button>
         </header>
+        {page < 2 &&
+          (list.some((l) => l.foodStatus === "failed") ||
+            (page === 0 &&
+              d &&
+              !d.isNew &&
+              d.edge >= radius + 4 &&
+              local?.foodStatus === "failed")) && (
+            <button className="message" onClick={() => setRetry((n) => n + 1)}>
+              餐飲分區載入失敗，統計未完成。重試
+            </button>
+          )}
         {message && (
           <button className="message" onClick={() => setMessage("")}>
             {message}
@@ -815,8 +865,12 @@ function boot(data: Data) {
                     {!d.isNew && d.edge >= radius + 4 && (
                       <>
                         {" "}
-                        · 公園 {local.counts[2]} · 餐飲估計 {local.low}～
-                        {local.high} 處
+                        · 公園 {local.counts[2]} · 餐飲
+                        {local.foodStatus === "ready"
+                          ? "估計 " + local.low + "～" + local.high + " 處"
+                          : local.foodStatus === "failed"
+                            ? "載入失敗"
+                            : "載入中"}
                       </>
                     )}
                     <br />
@@ -854,11 +908,13 @@ function boot(data: Data) {
                                     (s.nearest?.enabled === false
                                       ? "（快照停用）"
                                       : "")
-                                  : "500 m 半徑 · 估計 " +
-                                    d.low +
-                                    "～" +
-                                    d.high +
-                                    " 處"}
+                                  : d.foodStatus !== "ready"
+                                    ? "500 m 半徑 · " + raw(d)[3]
+                                    : "500 m 半徑 · 估計 " +
+                                      d.low +
+                                      "～" +
+                                      d.high +
+                                      " 處"}
                         </small>
                       </div>
                       <b>{raw(d)[i]}</b>
@@ -921,6 +977,11 @@ function boot(data: Data) {
                 <p>
                   依共同可用項目重算權重。分數反映你選擇的條件，非城市官方評比。
                 </p>
+                {pending ? (
+                  <p className="publicPrint">餐飲載入中，請稍後再列印。</p>
+                ) : (
+                  <PublicPrint table={report()} />
+                )}
                 {switcher}
                 {picker}
                 <div className="comparison">
@@ -1028,12 +1089,12 @@ function boot(data: Data) {
                         (i !== 0 || priced) && (
                           <label className="slider" key={i}>
                             {l}
-                            <b>{prefs[i]} 份</b>
+                            <b>{Number(prefs[i].toFixed(3))} 份</b>
                             <input
                               type="range"
                               min="0"
                               max="100"
-                              value={prefs[i]}
+                              value={Math.round(prefs[i])}
                               onChange={(e) =>
                                 setPrefs(
                                   prefs.map((n, j) =>
@@ -1056,8 +1117,9 @@ function boot(data: Data) {
                             價格與預算必須大於零，請使用相同單位。
                           </strong>
                         )}
-                      共同資料覆蓋 {(comparison.coverage * 100).toFixed(0)}% ·
-                      至少 80% 及兩項有效指標
+                      共同資料覆蓋{" "}
+                      {Number((comparison.coverage * 100).toFixed(3))}% · 至少
+                      80% 及兩項有效指標
                     </small>
                   </section>
                   <section className="card">
@@ -1072,15 +1134,10 @@ function boot(data: Data) {
                     </small>
                     <button
                       className="printReport"
-                      onClick={() => {
-                        if (
-                          !priced ||
-                          confirm("報告會包含已輸入的私人價格。確定列印？")
-                        )
-                          window.print();
-                      }}
+                      disabled={pending}
+                      onClick={() => window.print()}
                     >
-                      列印比較報告
+                      列印周邊報告
                     </button>
                     {list.map((l, i) => {
                       const j = included.indexOf(i);
@@ -1089,7 +1146,10 @@ function boot(data: Data) {
                           <strong>
                             {letter(i)}　{l.p.name}
                           </strong>
-                          <b>{flags[i] || scoreText(comparison.totals[j])}</b>
+                          <b>
+                            {flags[i] ||
+                              "符合 · " + scoreText(comparison.totals[j])}
+                          </b>
                           <div>
                             <i
                               style={{
@@ -1112,7 +1172,9 @@ function boot(data: Data) {
                     {ranked && overlap && (
                       <p>部分分數範圍重疊，格網邊界的餐飲估計可能改變排名。</p>
                     )}
-                    {!ranked ? (
+                    {pending ? (
+                      <p role="status">餐飲載入中，分數暫定，完成後可匯出。</p>
+                    ) : !ranked ? (
                       <p>
                         需要兩個符合條件的地點與足夠的共同資料。請核對價格、權重和硬條件。
                       </p>
@@ -1127,7 +1189,7 @@ function boot(data: Data) {
                               </strong>
                               {j === 0 ? (
                                 " · " + scoreText(comparison.totals[i]) + " 分"
-                              ) : gap < 0.000001 ? (
+                              ) : tied(gap) ? (
                                 " · 並列第一"
                               ) : (
                                 <details>
@@ -1150,15 +1212,17 @@ function boot(data: Data) {
                             </li>
                           ))}
                         </ol>
-                        <p className="note">
-                          {changes.length
-                            ? "共 " +
-                              changes.length +
-                              " 種權重變動可能改變排序（百分點）" +
-                              changes.join("、")
-                            : "逐項微調 5 個百分點，排序保持穩定。"}
-                        </p>
                       </>
+                    )}
+                    {!pending && (
+                      <ScoreLab
+                        rows={eligible}
+                        ids={included}
+                        weights={effective}
+                        apply={(w) =>
+                          setPrefs(priced ? w : [prefs[0], ...w.slice(1)])
+                        }
+                      />
                     )}
                     <h3>原始值與加權貢獻</h3>
                     <div className="scroll">
@@ -1189,6 +1253,9 @@ function boot(data: Data) {
                                     <td key={j}>
                                       {i ? raw(l)[i - 1] : money[l.p.id] || "—"}
                                       <small>
+                                        標準分 {scoreText(scores[j][i])}
+                                      </small>
+                                      <small>
                                         {!flags[j] &&
                                         comparison.valid &&
                                         comparison.normalized[i]
@@ -1210,7 +1277,13 @@ function boot(data: Data) {
                         <Link2 />
                         分享公開地標
                       </button>
-                      <button onClick={exportCsv}>
+                      <button
+                        disabled={pending}
+                        onClick={() => savePng(report())}
+                      >
+                        周邊 PNG
+                      </button>
+                      <button disabled={pending} onClick={exportCsv}>
                         <Download />
                         {personal ? "含價格 CSV" : "周邊 CSV"}
                       </button>
@@ -1225,7 +1298,9 @@ function boot(data: Data) {
                         CSV 加入私人價格、預算、條件與總分
                       </label>
                     )}
-                    <small>預設只匯出周邊指標。自訂位置不含座標。</small>
+                    <small>
+                      周邊報告移除價格、預算及硬條件後重算。自訂位置不含座標。
+                    </small>
                     <div className="actions">
                       <button onClick={() => favorite("save")}>
                         收藏至此裝置
@@ -1326,7 +1401,9 @@ function cells(data: Data, name: string) {
   return items;
 }
 Promise.all([
-  fetch("./taipei.json").then((r) => r.json()),
+  fetch(import.meta.env.PROD ? "./spatial/index.json" : "./taipei.json", {
+    signal: AbortSignal.timeout(10000),
+  }).then((r) => r.json()),
   fetch("./newtaipei.json", { signal: AbortSignal.timeout(10000) })
     .then((r) => r.json())
     .catch(() => null),

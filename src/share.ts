@@ -19,7 +19,9 @@ export function parseShare(
   const raw = params.get("w")?.split(",");
   const valid =
     raw?.length === 5 &&
-    raw.every((token) => /^\d{1,3}$/.test(token) && Number(token) <= 100);
+    raw.every(
+      (token) => /^\d{1,3}(?:\.\d{1,20})?$/.test(token) && Number(token) <= 100,
+    );
   const invalidWeights = params.has("w") && !valid;
   const prefs = valid ? raw.map(Number) : presets.均衡;
   const outdated =

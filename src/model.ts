@@ -1,4 +1,5 @@
 import proj4 from "proj4";
+import { tileStore, validManifest, type Manifest } from "./tiles.ts";
 export type XY = [number, number];
 export type Kind = "metro" | "bike" | "parks";
 export type Place = {
@@ -23,6 +24,7 @@ export type Data = {
   city: XY[][];
   areas: Record<string, XY[][]>;
   food: [number, number, number][];
+  foodManifest?: Manifest;
   places: Record<Kind, [string, number, number, boolean?][]>;
   housing: {
     periods: string[];
@@ -125,7 +127,12 @@ export function bucket<T>(items: T[], coords: (item: T) => XY) {
     return out;
   };
 }
-export function prepare(data: Data) {
+export function prepare(data: Data, request = fetch) {
+  const tiles =
+    data.foodManifest &&
+    tileStore(data.foodManifest, request, (rows) =>
+      bucket(rows, (p) => [p[0], p[1]]),
+    );
   const points: Place[] = kinds.flatMap((kind) =>
     data.places[kind].map(([name, x, y, enabled]) => ({
       name,
@@ -153,15 +160,19 @@ export function prepare(data: Data) {
       for (const point of neighbors) {
         if (point.kind !== kind) continue;
         const dist = distance(point.xy, p.xy);
-        if (dist < d && dist <= max) {
+        if (
+          dist <= max &&
+          (dist < d || (dist === d && point.id < nearest!.id))
+        ) {
           nearest = point;
           d = dist;
         }
       }
       const partial =
-        kind === "bike"
+        !area ||
+        (kind === "bike"
           ? regionalEdge < Math.min(d, max) + 4
-          : isNew || edge < Math.min(d, max) + 4;
+          : isNew || edge < Math.min(d, max) + 4);
       return {
         nearest,
         d,
@@ -170,10 +181,12 @@ export function prepare(data: Data) {
         score: partial ? null : Math.max(0, 100 * (1 - d / max)),
       };
     });
-    const { estimate, low, high } = meals(p.xy, 500);
+    const { estimate, low, high, foodStatus } = meals(p.xy, 500);
     const values = [
       ...stations.map((s) => s.score),
-      isNew || edge < 504 ? null : Math.min(100, estimate * 5),
+      isNew || !area || edge < 504 || foodStatus !== "ready"
+        ? null
+        : Math.min(100, estimate * 5),
     ];
     return {
       p,
@@ -182,6 +195,8 @@ export function prepare(data: Data) {
       regionalEdge,
       isNew,
       stations,
+      foodStatus:
+        !area || isNew ? "unavailable" : edge < 504 ? "partial" : foodStatus,
       estimate,
       low,
       high,
@@ -192,7 +207,8 @@ export function prepare(data: Data) {
     let estimate = 0,
       low = 0,
       high = 0;
-    for (const [x, y, n] of food(xy, radius + 36)) {
+    const tile = tiles?.read(xy, radius + 36);
+    for (const [x, y, n] of tile?.rows ?? food(xy, radius + 36)) {
       const dx = Math.abs(xy[0] - x),
         dy = Math.abs(xy[1] - y);
       if (Math.hypot(dx + 25, dy + 25) <= radius) low += n;
@@ -200,9 +216,9 @@ export function prepare(data: Data) {
       if (Math.hypot(Math.max(dx - 25, 0), Math.max(dy - 25, 0)) <= radius)
         high += n;
     }
-    return { estimate, low, high };
+    return { estimate, low, high, foodStatus: tile?.status ?? "ready" };
   }
-  return { points, inspect, near, meals };
+  return { points, inspect, near, meals, tiles };
 }
 export type Details = ReturnType<ReturnType<typeof prepare>["inspect"]>;
 export function priceScore(price: number, budget: number) {
@@ -219,48 +235,93 @@ export function priceScore(price: number, budget: number) {
 }
 export type Score = number | null;
 export function compare(values: Score[][], weights: number[]) {
+  weights = weights.map((w) => (Number.isFinite(w) && w > 0 ? w : 0));
   const shared = weights.map((w, i) =>
-    values.every((v) => v[i] != null) ? w : 0,
+    values.length && w > 0 && values.every((v) => Number.isFinite(v[i]))
+      ? w
+      : 0,
   );
   const sum = shared.reduce((n, w) => n + w, 0);
   const coverage = sum / (weights.reduce((n, w) => n + w, 0) || 1);
   const valid =
     values.length > 0 &&
-    coverage >= 0.8 &&
+    coverage >= 0.8 - Number.EPSILON &&
     shared.filter((w) => w > 0).length >= 2;
   const normalized = shared.map((w) => w / (sum || 1));
   const contributions = values.map((v) =>
-    v.map((x, i) => (x ?? 0) * normalized[i]),
+    v.map((x, i) => (normalized[i] ? (x ?? 0) * normalized[i] : 0)),
   );
   const totals = contributions.map((row) =>
     valid ? row.reduce((a, b) => a + b, 0) : null,
   );
   return { coverage, normalized, contributions, totals, valid };
 }
-export function sensitivity(values: Score[][], weights: number[]) {
-  const { valid, normalized, totals } = compare(values, weights);
-  if (!valid || values.length < 2) return [];
-  const changes: string[] = [];
-  normalized.forEach((w, i) => {
-    if (!w || w >= 1) return;
-    for (const step of [-0.05, 0.05]) {
-      const next = w + step;
-      if (next <= 0 || next >= 1) continue;
-      const trial = normalized.map((n, j) =>
-        i === j ? next : (n * (1 - next)) / (1 - w),
+
+export function conditions(
+  station: { partial: boolean; d: number },
+  limit: number,
+  price: number,
+  budget: number,
+  strict: boolean,
+  priced: boolean,
+) {
+  const reasons = [];
+  if (priced) {
+    if (priceScore(price, budget) === null) reasons.push("待補價格或預算");
+    else if (strict && price > budget) reasons.push("超出預算");
+  }
+  if (limit && station.d > limit)
+    reasons.push(station.partial ? "捷運待確認" : "超出捷運距離");
+  return reasons.join("、");
+}
+
+export const tied = (gap: number) => Math.abs(gap) < 1e-12;
+export function scenarios(values: Score[][], weights: number[]) {
+  const base = ranking(compare(values, weights));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const trials: {
+    axis: number;
+    step: number;
+    weights: number[];
+    result: ReturnType<typeof compare>;
+    status: string;
+    order: ReturnType<typeof ranking>;
+  }[] = [];
+  if (base.length < 2) return trials;
+  weights.forEach((w, axis) => {
+    if (!w) return;
+    for (const step of [-5, 5]) {
+      const next = (100 * w) / sum + step;
+      const feasible = next >= 0 && next <= 100;
+      const adjusted = weights.map((n, j) =>
+        !feasible ? 0 : axis === j ? next : (n * (100 - next)) / (sum - w),
       );
-      const alt = compare(values, trial).totals;
-      if (
-        alt.some((v, k) =>
-          alt.some(
-            (b, j) => Math.sign(v! - b!) !== Math.sign(totals[k]! - totals[j]!),
-          ),
-        )
-      )
-        changes.push(labels[i] + (step > 0 ? " +5" : " −5"));
+      const result = compare(values, adjusted);
+      const order = ranking(result);
+      const status = !feasible
+        ? "不可行"
+        : !order.length
+          ? "失去資格"
+          : order.some(({ gap }, i) => i && tied(gap - order[i - 1].gap))
+            ? "同分"
+            : !tied(base.find((x) => x.i === order[0].i)!.gap)
+              ? "首名翻轉"
+              : order.some(
+                    ({ i }, j) =>
+                      base[j].i !== i ||
+                      (j > 0 && tied(base[j].gap - base[j - 1].gap)),
+                  )
+                ? "名次變動"
+                : "名次維持";
+      trials.push({ axis, step, weights: adjusted, result, status, order });
     }
   });
-  return changes;
+  return trials;
+}
+export function sensitivity(values: Score[][], weights: number[]) {
+  return scenarios(values, weights)
+    .filter((t) => t.status !== "名次維持" && t.order.length)
+    .map((t) => labels[t.axis] + (t.step > 0 ? " +5" : " −5"));
 }
 export function ranking(result: ReturnType<typeof compare>) {
   if (!result.valid) return [];
@@ -321,12 +382,14 @@ export function validateData(data: Data) {
             !(x > 121 && x < 122 && y > 24 && y < 26),
         ),
     ) ||
-    data.food.length < 100 ||
-    data.food.some(
-      (row) =>
-        row.length !== 3 || !row.every(Number.isSafeInteger) || row[2] <= 0,
-    ) ||
-    data.food.reduce((n, row) => n + row[2], 0) !== data.stats.food[2]
+    (data.foodManifest
+      ? !validManifest(data, data.foodManifest)
+      : data.food.length < 100 ||
+        data.food.some(
+          (row) =>
+            row.length !== 3 || !row.every(Number.isSafeInteger) || row[2] <= 0,
+        ) ||
+        data.food.reduce((n, row) => n + row[2], 0) !== data.stats.food[2])
   )
     throw Error("快照驗證失敗");
 }
