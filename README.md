@@ -10,7 +10,7 @@
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
 
-> **v1.3.0 開發中**　新增居住比較、行政區名錄、租售分組、月支出及通勤連動。環境與交通仍有待驗項目。 [候選版紀錄](docs/LIVING.md)
+> **v1.3.0**　[開啟正式站](https://lily09-project.github.io/CityScope/#/living) · 查看雙北設施、登錄行情和 19 站歷史空品，再帶入通勤秒數估算每月開銷。 [使用與限制](docs/LIVING.md)
 
 > **v1.2.0**　[通勤試辦](https://lily09-project.github.io/CityScope/#/commute) 可比較跨河步行、歷史捷運班表與 22 路公車短段估時。查看四級可達格、逐段時間與每週通勤負擔。[範圍與實圖](docs/COMMUTE.md)
 

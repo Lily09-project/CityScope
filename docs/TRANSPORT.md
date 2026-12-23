@@ -61,6 +61,6 @@
 
 上文為早期選型研究。[本次試辦](COMMUTE.md) 使用瀏覽器端路網和固定班表情境。未接入即時 TDX、全市公車或常駐伺服器。
 
-## v1.3.0 候選版
+## v1.3.0
 
 已本機執行 Valhalla 與 OpenTripPlanner，見[交叉驗證與差異](ROUTE_CHECK.md)。維持瀏覽器試辦架構。 [細節與驗收範圍](LIVING.md)

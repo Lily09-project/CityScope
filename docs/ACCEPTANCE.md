@@ -63,6 +63,10 @@ Python 14 項、Node 21 項、36 組路由及 27 組版面通過。見[跨市與
 
 Python 14 項與 Node 31 項通過。Chrome、Edge 驗證[跨河與轉乘試辦](COMMUTE.md)、九種寬度、鍵盤格心、四地三目的地、公開 CSV、同頁分享、過期連結、私人落點、損壞路網及重試。另跑既有 smoke、region、scoring、spatial、routes、layout、cold。未實測 Firefox、Safari、讀屏、真機與現場搭乘。
 
-## v1.3.0 候選版
+## v1.3.0
 
 Python 17 項、Node 33 項、九種寬度。Chrome、Edge、Playwright Firefox 測試成本、隱私、失敗重試，Mozilla Firefox 162.0.2 重測正式站及本機通勤，本機另驗月費。未完成項目見[交叉驗證](ROUTE_CHECK.md)。 [細節與驗收範圍](LIVING.md)
+
+[Safari 測試](https://github.com/Lily09-project/CityScope/actions/runs/51388391281)獨立列管，未經實測的操作移至下一版。GitHub Linux 直連公園 API 發生 ConnectTimeout，本機回應 812 筆。本版沿用既有快照和故障回退。
+
+本版只交付已有測試證據的範圍。下一版補驗 真機、NVDA 與 VoiceOver、公共路段現勘與實際搭乘、其餘五組步行差異、動態車位、噪音與淹水圖資、各市逐層抽查及 GitHub 自然排程驗證。
