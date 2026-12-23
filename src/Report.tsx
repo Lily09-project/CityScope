@@ -1,0 +1,82 @@
+import { Quality } from "./Quality.tsx";
+import type { Data } from "./model.ts";
+export default function Report({
+  data,
+  revision,
+  parkDate,
+  daily,
+  dormant,
+  overdue,
+}: {
+  data: Data;
+  revision: string;
+  parkDate: string;
+  daily: string;
+  dormant: boolean;
+  overdue: boolean;
+}) {
+  return (
+    <section className="card docs">
+      <h2>臺北市 · 資料快照</h2>
+      <p>快照識別碼 {revision}</p>
+      {data.retained?.includes("parks") && (
+        <p>
+          公園 API 暫時無法連線，沿用 {data.sources?.parks.fetched}{" "}
+          的公園資料。其他來源各自更新。
+        </p>
+      )}
+      <p>
+        資料批次 {daily}　計分版本 {data.model}　單車站資料 {data.bikeTime}
+      </p>
+      <p>
+        公園資料定期檢查，最近擷取 {parkDate}。
+        {overdue ? "已超過七天，請留意資料時效。" : ""}
+      </p>
+      {dormant && <p>資料批次已超過 48 小時。分數僅反映該次快照。</p>}
+      <p>
+        生活圈使用 TWD97 TM2 公尺直線距離，不含步行阻隔、班次及路況。捷運 1,500
+        m、單車 800 m、公園 1,200 m 以內線性給分，最近 100 分，達上限 0
+        分。單車以設站為準。
+      </p>
+      <p>
+        餐館業登記先依編號和地址去重，採 50 m 格心估計 500 m 內地點，滿 20 處給
+        100 分。上下界取完全包含與相交格子。價格等於預算得 50 分，預算 80%
+        或更低得滿分，達 120% 為零分。
+      </p>
+      <p>
+        每個地點採相同分母。任一地點市界資料不完整，該項退出共同計分。個人落點和價格保留在本次頁面。街道底圖由
+        OpenStreetMap 依可視區域供應，可在圖層中關閉。
+      </p>
+      <Quality data={data} />
+      <p>
+        房地交易採民國 {data.housing.periods.join("、")} 發布批次，交易日期{" "}
+        {data.housing.dates.join(" ～ ")}
+        。僅採住家用、備註空白且能拆分車位的房地交易。房型少於 10 筆省略，未滿
+        30 筆隱藏單價。
+      </p>
+      <p>
+        資料提供單位包含臺北市政府、臺北捷運公司、內政部地政司與國土測繪中心。依各資料集授權標示使用及彙整。
+      </p>
+      <a href="https://github.com/Lily09-project/CityScope/blob/main/PLAN.md#3-資料來源與可行性">
+        各資料來源與授權入口 ↗
+      </a>
+      <details>
+        <summary>檢查原始檔 SHA-256</summary>
+        {Object.entries(data.sha256).map(([k, v]) => (
+          <p key={k}>
+            {data.sources?.[k] ? (
+              <>
+                <a href={data.sources[k].url}>{k} 原始檔</a> ·{" "}
+                {data.sources[k].rows} 筆 · {data.sources[k].fetched}
+                <br />
+              </>
+            ) : (
+              k
+            )}
+            　{v}
+          </p>
+        ))}
+      </details>
+    </section>
+  );
+}

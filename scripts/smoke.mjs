@@ -61,6 +61,7 @@ try {
     await page.locator("#theme").click();
     assert.equal(await page.locator("html.dark").count(), 0);
     if (name === "desktop" && process.env.BENCH) {
+      await page.locator(".map").waitFor();
       const timings = await page.evaluate(async () => {
         const entries = performance.getEntriesByType("resource");
         const own = entries.filter(

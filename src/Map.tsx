@@ -4,10 +4,10 @@ import "leaflet/dist/leaflet.css";
 import { Layers, Minus, Plus, LocateFixed } from "lucide-react";
 import { unproject, labels, kinds } from "./model.ts";
 import type { Place, Data, XY, Kind } from "./model.ts";
-export const palette = ["#1463cf", "#ec8250", "#8964ce", "#188a7a"];
+import { palette } from "./palette.ts";
 export const tint = ["#2871cc", "#db8c28", "#27845b"];
 const coords = ([x, y]: XY): XY => [y, x];
-export function MapPanel({
+export default function MapPanel({
   data,
   points,
   selected,
