@@ -6,7 +6,8 @@ export function Quality({ data }: { data: Data }) {
       <h3>來源與品質</h3>
       <p>
         住宅統計涵蓋 {Object.keys(data.housing.byArea).length}／
-        {Object.keys(data.areas).length}{" "}
+        {Object.keys(data.areas).length -
+          Object.keys(data.extension?.areas ?? {}).length}{" "}
         區。採用率是清理後保留的列數比例，不能代表地理涵蓋率。
       </p>
       <div className="qualityGrid">

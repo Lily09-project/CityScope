@@ -14,6 +14,7 @@ export default function MapPanel({
   places,
   onSelect,
   onPin,
+  radius = 500,
 }: {
   data: Data;
   points: Place[];
@@ -21,11 +22,20 @@ export default function MapPanel({
   places: Place[];
   onSelect: (p: Place) => void;
   onPin: (ll: XY) => void;
+  radius?: number;
 }) {
   const container = useRef<HTMLDivElement>(null),
     map = useRef<L.Map | null>(null);
   const [layers, setLayers] = useState<Kind[]>(["metro", "parks"]);
   const [street, setStreet] = useState(true);
+  const [opacity, setOpacity] = useState({
+    metro: 94,
+    bike: 94,
+    parks: 94,
+    street: 100,
+  });
+  const dots = useRef(new Map<Kind, L.CircleMarker[]>());
+  const tile = useRef<L.TileLayer | null>(null);
   const [options, setOptions] = useState(false);
   const layerButton = useRef<HTMLButtonElement>(null);
   const pin = useRef(onPin);
@@ -95,13 +105,16 @@ export default function MapPanel({
         maxZoom: 19,
       },
     ).addTo(map.current!);
+    tile.current = layer;
     return () => {
+      tile.current = null;
       layer.remove();
     };
   }, [street, selected.kind]);
   useEffect(() => {
     const m = map.current!;
     const group = L.layerGroup().addTo(m);
+    dots.current = new Map(kinds.map((k) => [k, []]));
     for (const p of points) {
       if (p.kind === "pin" || !layers.includes(p.kind)) continue;
       const dot = L.circleMarker(coords(p.ll), {
@@ -121,15 +134,44 @@ export default function MapPanel({
         })
         .addTo(group);
       dot.options.bubblingMouseEvents = false;
+      dots.current.get(p.kind)?.push(dot);
     }
     return () => {
       group.remove();
     };
   }, [layers, points]);
   useEffect(() => {
+    for (const [kind, markers] of dots.current) {
+      const alpha = opacity[kind] / 100;
+      for (const dot of markers) {
+        if (dot.options.fillOpacity !== alpha || dot.options.opacity !== alpha)
+          dot.setStyle({ opacity: alpha, fillOpacity: alpha });
+      }
+    }
+    tile.current?.setOpacity(opacity.street / 100);
+  }, [opacity, layers, points, street, selected.kind]);
+  function slider(kind: Kind | "street", label: string) {
+    return (
+      <label className="alpha">
+        <input
+          aria-label={label + "不透明度"}
+          type="range"
+          min="10"
+          max="100"
+          value={opacity[kind]}
+          onChange={(e) => {
+            const value = Number(e.target.value);
+            setOpacity((prev) => ({ ...prev, [kind]: value }));
+          }}
+        />
+        <output>{opacity[kind]}%</output>
+      </label>
+    );
+  }
+  useEffect(() => {
     const group = L.layerGroup().addTo(map.current!);
     L.circle(coords(selected.ll), {
-      radius: 500,
+      radius,
       weight: 2,
       dashArray: "6 5",
       color: "#1463cf",
@@ -170,7 +212,7 @@ export default function MapPanel({
     return () => {
       group.remove();
     };
-  }, [selected, places]);
+  }, [selected, places, radius]);
   useEffect(() => {
     map.current!.panTo(coords(selected.ll), { animate: false });
   }, [selected]);
@@ -180,7 +222,10 @@ export default function MapPanel({
         ref={container}
         className="map"
         role="region"
-        aria-label="臺北市生活圈地圖，方向鍵移動，Enter 加入中心點"
+        aria-label={
+          (data.extension ? "雙北" : "臺北市") +
+          "生活圈地圖，方向鍵移動，Enter 加入中心點"
+        }
       />
       <div
         className="mapbar"
@@ -211,20 +256,23 @@ export default function MapPanel({
             aria-label="顯示圖層"
           >
             {kinds.map((k, i) => (
-              <label key={k}>
-                <input
-                  type="checkbox"
-                  checked={layers.includes(k)}
-                  onChange={() =>
-                    setLayers(
-                      layers.includes(k)
-                        ? layers.filter((l) => l !== k)
-                        : [...layers, k],
-                    )
-                  }
-                />
-                {labels[i + 1]}
-              </label>
+              <div key={k}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={layers.includes(k)}
+                    onChange={() =>
+                      setLayers(
+                        layers.includes(k)
+                          ? layers.filter((l) => l !== k)
+                          : [...layers, k],
+                      )
+                    }
+                  />
+                  {labels[i + 1]}
+                </label>
+                {layers.includes(k) && slider(k, labels[i + 1])}
+              </div>
             ))}
             <label>
               <input
@@ -234,6 +282,7 @@ export default function MapPanel({
               />
               OSM 街道底圖 {selected.kind === "pin" ? "（私人落點時暫停）" : ""}
             </label>
+            {street && selected.kind !== "pin" && slider("street", "街道底圖")}
             <small>開啟後向 OSM 請求可見區域圖磚</small>
           </div>
         )}
@@ -274,7 +323,7 @@ export default function MapPanel({
         )}
         <span>
           <i className="radius" />
-          500 m
+          {radius} m
         </span>
       </div>
     </section>

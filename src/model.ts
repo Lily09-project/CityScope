@@ -10,6 +10,7 @@ export type Place = {
   enabled?: boolean;
 };
 export type Data = {
+  extension?: import("./twin.ts").NewTaipei;
   schema: number;
   revision?: string;
   retained?: string[];
@@ -74,10 +75,35 @@ function edgeDistance([x, y]: XY, rings: XY[][]) {
     }
   return min;
 }
+const bounds = new WeakMap<Data, [string, number, number, number, number][]>();
 export function district(data: Data, p: XY) {
-  return Object.keys(data.areas).find((k) =>
-    data.areas[k].some((r) => inside(p, r)),
-  );
+  let boxes = bounds.get(data);
+  if (!boxes) {
+    boxes = Object.entries(data.areas).map(([name, rings]) => {
+      let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity;
+      for (const ring of rings)
+        for (const [x, y] of ring) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        }
+      return [name, x0, y0, x1, y1];
+    });
+    bounds.set(data, boxes);
+  }
+  for (const [name, x0, y0, x1, y1] of boxes)
+    if (
+      p[0] >= x0 &&
+      p[0] <= x1 &&
+      p[1] >= y0 &&
+      p[1] <= y1 &&
+      data.areas[name].some((r) => inside(p, r))
+    )
+      return name;
 }
 export function bucket<T>(items: T[], coords: (item: T) => XY) {
   const bins = new Map<string, T[]>();
@@ -115,6 +141,10 @@ export function prepare(data: Data) {
   function inspect(p: Place) {
     const edge = edgeDistance(p.xy, data.city);
     const area = district(data, p.xy);
+    const isNew = !!(area && data.extension?.areas[area]);
+    const regionalEdge = data.extension
+      ? edgeDistance(p.xy, data.extension.unionCity)
+      : edge;
     const neighbors = near(p.xy, 1500);
     const stations = kinds.map((kind, index) => {
       const max = [1500, 800, 1200][index];
@@ -128,7 +158,10 @@ export function prepare(data: Data) {
           d = dist;
         }
       }
-      const partial = edge < Math.min(d, max) + 4;
+      const partial =
+        kind === "bike"
+          ? regionalEdge < Math.min(d, max) + 4
+          : isNew || edge < Math.min(d, max) + 4;
       return {
         nearest,
         d,
@@ -137,24 +170,39 @@ export function prepare(data: Data) {
         score: partial ? null : Math.max(0, 100 * (1 - d / max)),
       };
     });
+    const { estimate, low, high } = meals(p.xy, 500);
+    const values = [
+      ...stations.map((s) => s.score),
+      isNew || edge < 504 ? null : Math.min(100, estimate * 5),
+    ];
+    return {
+      p,
+      area,
+      edge,
+      regionalEdge,
+      isNew,
+      stations,
+      estimate,
+      low,
+      high,
+      values,
+    };
+  }
+  function meals(xy: XY, radius: number) {
     let estimate = 0,
       low = 0,
       high = 0;
-    for (const [x, y, n] of food(p.xy, 540)) {
-      const dx = Math.abs(p.xy[0] - x),
-        dy = Math.abs(p.xy[1] - y);
-      if (Math.hypot(dx + 25, dy + 25) <= 500) low += n;
-      if (Math.hypot(dx, dy) <= 500) estimate += n;
-      if (Math.hypot(Math.max(dx - 25, 0), Math.max(dy - 25, 0)) <= 500)
+    for (const [x, y, n] of food(xy, radius + 36)) {
+      const dx = Math.abs(xy[0] - x),
+        dy = Math.abs(xy[1] - y);
+      if (Math.hypot(dx + 25, dy + 25) <= radius) low += n;
+      if (Math.hypot(dx, dy) <= radius) estimate += n;
+      if (Math.hypot(Math.max(dx - 25, 0), Math.max(dy - 25, 0)) <= radius)
         high += n;
     }
-    const values = [
-      ...stations.map((s) => s.score),
-      edge < 504 ? null : Math.min(100, estimate * 5),
-    ];
-    return { p, area, edge, stations, estimate, low, high, values };
+    return { estimate, low, high };
   }
-  return { points, inspect, near };
+  return { points, inspect, near, meals };
 }
 export type Details = ReturnType<ReturnType<typeof prepare>["inspect"]>;
 export function priceScore(price: number, budget: number) {

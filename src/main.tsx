@@ -1,4 +1,6 @@
+import { combine, circle } from "./twin.ts";
 import { parseShare, type Share } from "./share.ts";
+import { createSearch } from "./search.ts";
 import { useShareSession } from "./useShareSession.ts";
 import { Deferred, routeComponent } from "./Deferred.tsx";
 import { useMemo, useEffect, useRef, useState } from "react";
@@ -48,13 +50,6 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法"];
 const routes = ["/", "/compare", "/areas", "/data"];
 const symbols = [TrainFront, Bike, Trees, Utensils];
-const clean = (s: string) =>
-  s
-    .trim()
-    .normalize("NFKC")
-    .replaceAll("台", "臺")
-    .replaceAll(" ", "")
-    .toLowerCase();
 const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
 const route = () =>
   Math.max(0, routes.indexOf(location.hash.slice(1).split("?")[0]));
@@ -71,17 +66,18 @@ const raw = (d: Details) => [
         ? Math.round(s.d) + " m"
         : "超過 " + s.max + " m",
   ),
-  d.edge < 504 ? "涵蓋不足" : "約 " + d.estimate + " 處",
+  d.values[3] === null ? "涵蓋不足" : "約 " + d.estimate + " 處",
 ];
 function boot(data: Data) {
-  validateData(data);
-  const { points, inspect } = prepare(data);
+  const spatial = prepare(data);
+  const { points, inspect } = spatial;
   const revision = data.revision ?? data.checked;
   const index = new Map(points.map((p) => [p.id, p]));
   function readShare() {
     return parseShare(location.hash, index, revision, data.model);
   }
   const areaNames = new Map(points.map((p) => [p.id, district(data, p.xy)]));
+  const findPlaces = createSearch(points, areaNames);
   const suggested = ["大安森林公園", "中山站出口1"]
     .map((s) => points.find((p) => p.name === s)!)
     .filter(Boolean);
@@ -112,12 +108,23 @@ function boot(data: Data) {
     const [personal, setPersonal] = useState(false);
     const [collapsed, collapse] = useState(false);
     const [view, setView] = useState("split");
+    const [sheet, setSheet] = useState<"mini" | "half" | "full">("half");
+    const swipe = useRef<number | null>(null);
+    const handle = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+      const button = handle.current;
+      if (!button?.offsetHeight || view !== "split") return;
+      button.parentElement?.scrollTo(0, 0);
+      if (sheet === "full") button.scrollIntoView({ block: "start" });
+      else window.scrollTo(0, 0);
+    }, [sheet, view]);
     const dialog = useRef<HTMLDialogElement>(null);
     const [page, setPage] = useState(route);
     const [list, setList] = useState<Details[]>(() => start.map(inspect));
     const places = useMemo(() => list.map((x) => x.p), [list]);
     const [active, setActive] = useState(0);
     const [query, setQuery] = useState("");
+    const [cursor, setCursor] = useState(0);
     const [searching, search] = useState(false);
     const [prefs, setPrefs] = useState(shared?.prefs ?? presets.均衡);
     const [mode, setMode] = useState("僅比較周邊");
@@ -137,10 +144,12 @@ function boot(data: Data) {
     }, [replace]);
     const [pickArea, setArea] = useState("大安區");
     const [grid, setGrid] = useState(false);
+    const [radius, setRadius] = useState(500);
     useEffect(() => {
       const change = () => {
         setPage(route());
         setView("split");
+        setSheet("half");
         setReplace(null);
         search(false);
         window.scrollTo(0, 0);
@@ -150,6 +159,12 @@ function boot(data: Data) {
     }, []);
     const d = list[active],
       priced = mode !== "僅比較周邊";
+    const local = useMemo(
+      () => (d ? circle(spatial, d.p, radius) : null),
+      [d, radius],
+    );
+    const housing =
+      (d?.isNew ? data.extension?.housing : undefined) ?? data.housing;
     const effective = prefs.map((w, i) => (i || priced ? w : 0));
     const scores = list.map((l) => [
       priceScore(money[l.p.id], budget),
@@ -247,23 +262,16 @@ function boot(data: Data) {
           j > i && lo <= high && low <= hi && (hi > lo || high > low),
       ),
     );
-    const results = points
-      .filter(
-        (p) =>
-          !query ||
-          clean(p.name).includes(clean(query)) ||
-          clean(query) === districtIfName(p),
-      )
-      .slice(0, 30);
-    function districtIfName(p: Place) {
-      return Object.hasOwn(data.areas, clean(query)) ? areaNames.get(p.id) : "";
-    }
+    const { items: results, approximate } = useMemo(
+      () => findPlaces(query),
+      [query],
+    );
     function select(p: Place) {
       const known = list.findIndex((l) => l.p.id === p.id);
       if (known >= 0) setActive(known);
       else {
         if (!district(data, p.xy)) {
-          setMessage("這個位置超出臺北市涵蓋範圍，請重新選點。");
+          setMessage("這個位置超出資料涵蓋範圍，請重新選點。");
           return;
         }
         if (list.length === 4) {
@@ -275,6 +283,8 @@ function boot(data: Data) {
         setActive(list.length);
       }
       search(false);
+      setCursor(0);
+      setSheet("half");
       setQuery("");
       go(0);
     }
@@ -360,8 +370,8 @@ function boot(data: Data) {
           data.model,
           prefs.slice(1).join("/"),
           result.valid ? "" : "共同覆蓋或權重不足",
-          String(l.low),
-          String(l.high),
+          l.values[3] === null ? "" : String(l.low),
+          l.values[3] === null ? "" : String(l.high),
           ...(personal
             ? [
                 String(money[l.p.id] ?? ""),
@@ -401,17 +411,43 @@ function boot(data: Data) {
           aria-expanded={searching}
           aria-controls={searching ? "search-results" : undefined}
           role="combobox"
-          aria-haspopup="dialog"
+          aria-haspopup="listbox"
+          aria-autocomplete="list"
+          aria-activedescendant={
+            searching && results[cursor] ? "result-" + cursor : undefined
+          }
           placeholder="搜尋捷運站、公園、行政區…"
           value={query}
-          onFocus={() => search(true)}
+          onFocus={() => {
+            search(true);
+            if (view === "split") setSheet("full");
+          }}
+          onClick={() => search(true)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (e.key === "Escape") search(false);
-            if (e.key === "Enter" && results[0]) select(results[0]);
+            if (
+              (e.key === "ArrowDown" || e.key === "ArrowUp") &&
+              results.length
+            ) {
+              e.preventDefault();
+              search(true);
+              const index =
+                (cursor + (e.key === "ArrowDown" ? 1 : -1) + results.length) %
+                results.length;
+              setCursor(index);
+              requestAnimationFrame(() =>
+                document
+                  .getElementById("result-" + index)
+                  ?.scrollIntoView({ block: "nearest" }),
+              );
+            }
+            if (searching && e.key === "Enter" && results[cursor])
+              select(results[cursor]);
           }}
           onChange={(e) => {
             setQuery(e.target.value);
+            setCursor(0);
             search(true);
           }}
         />
@@ -423,14 +459,26 @@ function boot(data: Data) {
             <div
               className="results"
               id="search-results"
-              role="dialog"
+              role="listbox"
               aria-label="搜尋結果"
             >
               {!results.length && <p>沒有符合的地標，可改用地圖落點。</p>}
-              {results.map((p) => (
-                <button key={p.id} onClick={() => select(p)}>
+              {approximate && (
+                <p role="status">找不到完全符合的地點，請確認以下近似地標。</p>
+              )}
+              {results.map((p, i) => (
+                <button
+                  key={p.id}
+                  id={"result-" + i}
+                  role="option"
+                  aria-selected={cursor === i}
+                  tabIndex={-1}
+                  onClick={() => select(p)}
+                >
                   <MapPin />
-                  {p.name}
+                  <span>
+                    {p.name} <small>{areaNames.get(p.id)}</small>
+                  </span>
                   <Plus />
                 </button>
               ))}
@@ -566,7 +614,7 @@ function boot(data: Data) {
             })}
           </nav>
           <a href="#/data" className="date">
-            臺北市　·　快照 {date}
+            {data.extension ? "雙北" : "臺北市"}　·　臺北 {date}
             {dormant ? "（待更新）" : overdue ? "（公園待更新）" : ""}
           </a>
           <button id="theme" type="button">
@@ -613,7 +661,7 @@ function boot(data: Data) {
           </dialog>
         )}
         {page === 0 ? (
-          <div className={"explore " + view}>
+          <div className={"explore " + view + " sheet-" + sheet}>
             <div className="viewbar" role="group" aria-label="探索版面">
               {(
                 [
@@ -635,6 +683,7 @@ function boot(data: Data) {
                   }
                   onClick={() => {
                     setView(id);
+                    setSheet("half");
                     if (id === "infoOnly") collapse(false);
                     window.scrollTo(0, 0);
                   }}
@@ -647,9 +696,70 @@ function boot(data: Data) {
                 {letter(active)} · {d.p.name}
               </strong>
             </div>
-            <aside id="info-panel" aria-label="生活圈資訊">
+            <aside
+              id="info-panel"
+              aria-label="生活圈資訊"
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Escape" &&
+                  !searching &&
+                  view === "split" &&
+                  handle.current?.offsetHeight
+                ) {
+                  setSheet("half");
+                  handle.current.focus();
+                }
+              }}
+            >
+              <button
+                className="drawerHandle"
+                ref={handle}
+                aria-expanded={sheet !== "mini"}
+                onPointerDown={(e) => {
+                  swipe.current = e.clientY;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerCancel={() => {
+                  swipe.current = null;
+                }}
+                onPointerUp={(e) => {
+                  if (swipe.current === null) return;
+                  const dy = e.clientY - swipe.current;
+                  if (Math.abs(dy) > 22) {
+                    setSheet(
+                      dy > 0
+                        ? sheet === "full"
+                          ? "half"
+                          : "mini"
+                        : sheet === "mini"
+                          ? "half"
+                          : "full",
+                    );
+                    swipe.current = null;
+                  }
+                }}
+                onClick={(e) => {
+                  if (e.detail === 0 || swipe.current !== null)
+                    setSheet(
+                      sheet === "mini"
+                        ? "half"
+                        : sheet === "half"
+                          ? "full"
+                          : "mini",
+                    );
+                }}
+              >
+                {sheet === "mini"
+                  ? "展開生活圈"
+                  : sheet === "half"
+                    ? "展開詳細資訊"
+                    : "收合生活圈"}
+              </button>
               <div className="heading">
                 <h1>探索生活圈</h1>
+                {!data.extension && (
+                  <small role="status">新北資料未載入，目前只查臺北。</small>
+                )}
                 {data.retained?.includes("parks") && (
                   <small>
                     公園資料沿用 {data.sources?.parks.fetched.slice(0, 10)} 快照
@@ -672,9 +782,47 @@ function boot(data: Data) {
                 className={"place " + (collapsed ? "closed" : "")}
               >
                 <small>
+                  {d.isNew ? "新北市" : "臺北市"}
                   {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
                 </small>
                 <h2>{d.p.name}</h2>
+                {d.isNew && (
+                  <p>
+                    新北快照 {data.extension!.checked.slice(0, 10)} ·
+                    捷運部分涵蓋，公園與餐飲缺定位資料。這三項不計分。
+                  </p>
+                )}
+                <div
+                  className="circletools"
+                  role="group"
+                  aria-label="生活圈半徑"
+                >
+                  {[300, 500, 1000].map((r) => (
+                    <button
+                      key={r}
+                      aria-pressed={r === radius}
+                      onClick={() => setRadius(r)}
+                    >
+                      {r} m
+                    </button>
+                  ))}
+                </div>
+                {local && (
+                  <small aria-live="polite" className="local-counts">
+                    圈內{d.isNew || d.edge < radius + 4 ? "已知" : ""}捷運出口{" "}
+                    {local.counts[0]} · 單車站 {local.counts[1]}
+                    {d.regionalEdge < radius + 4 ? "（部分涵蓋）" : ""}
+                    {!d.isNew && d.edge >= radius + 4 && (
+                      <>
+                        {" "}
+                        · 公園 {local.counts[2]} · 餐飲估計 {local.low}～
+                        {local.high} 處
+                      </>
+                    )}
+                    <br />
+                    半徑只改變圈內統計。下方距離與評分維持共同標準。
+                  </small>
+                )}
                 {d.edge < 1504 && <p>鄰近市界，部分範圍可能超出資料涵蓋。</p>}
                 {symbols.map((Icon, i) => {
                   const s = d.stations[i];
@@ -686,16 +834,31 @@ function boot(data: Data) {
                       <div>
                         <strong>{labels[i + 1]}</strong>
                         <small>
-                          {s
-                            ? (s.nearest?.name ?? "搜尋半徑 " + s.max + " m") +
-                              (s.nearest?.enabled === false
-                                ? "（快照停用）"
-                                : "")
-                            : "500 m 半徑 · 估計 " +
-                              d.low +
-                              "～" +
-                              d.high +
-                              " 處"}
+                          {d.isNew && i === 2
+                            ? "區內名錄 " +
+                              (data.extension!.parkDirectory[d.area!] ??
+                                "未列") +
+                              "（無座標）"
+                            : d.isNew && i === 3
+                              ? "缺少可比的餐飲座標"
+                              : d.isNew && i === 0
+                                ? s.nearest
+                                  ? s.nearest.name +
+                                    " · 已知 " +
+                                    Math.round(s.d) +
+                                    " m"
+                                  : "名錄內查無鄰近出口"
+                                : s
+                                  ? (s.nearest?.name ??
+                                      "搜尋半徑 " + s.max + " m") +
+                                    (s.nearest?.enabled === false
+                                      ? "（快照停用）"
+                                      : "")
+                                  : "500 m 半徑 · 估計 " +
+                                    d.low +
+                                    "～" +
+                                    d.high +
+                                    " 處"}
                         </small>
                       </div>
                       <b>{raw(d)[i]}</b>
@@ -707,10 +870,11 @@ function boot(data: Data) {
                   <summary>
                     行政區住宅成交行情 <ChevronDown />
                   </summary>
-                  <p>
-                    民國 {data.housing.periods.join("、")} 發布批次 · 萬元／坪
-                  </p>
-                  {(data.housing.byArea[d.area!] ?? []).map(
+                  <p>民國 {housing.periods.join("、")} 發布批次 · 萬元／坪</p>
+                  {!housing.byArea[d.area!]?.length && (
+                    <p>樣本不足，未揭露價格。</p>
+                  )}
+                  {(housing.byArea[d.area!] ?? []).map(
                     ([type, n, q1, mid, q3]) => (
                       <p key={type}>
                         {type} · {n} 筆<br />
@@ -735,6 +899,7 @@ function boot(data: Data) {
             </aside>
             <Deferred name="地圖">
               <MapPanel
+                radius={radius}
                 data={data}
                 points={points}
                 selected={d.p}
@@ -764,6 +929,20 @@ function boot(data: Data) {
                       <SlidersHorizontal />
                       調整偏好
                     </h2>
+                    {list.some((l) => l.isNew) && (
+                      <div className="note">
+                        新北缺少完整捷運、公園及餐飲涵蓋。可比較單車與自行輸入的價格。
+                        <button
+                          onClick={() => {
+                            setPrefs([50, 0, 50, 0, 0]);
+                            if (!priced) setMode("租屋月租（元）");
+                            setLimit(0);
+                          }}
+                        >
+                          預算與單車
+                        </button>
+                      </div>
+                    )}
                     <div className="presets">
                       {Object.entries(presets).map(([key, v]) => (
                         <button
@@ -1146,9 +1325,23 @@ function cells(data: Data, name: string) {
     }
   return items;
 }
-fetch("./taipei.json")
-  .then((r) => r.json())
-  .then(boot)
+Promise.all([
+  fetch("./taipei.json").then((r) => r.json()),
+  fetch("./newtaipei.json", { signal: AbortSignal.timeout(10000) })
+    .then((r) => r.json())
+    .catch(() => null),
+])
+  .then(([taipei, nt]) => {
+    validateData(taipei);
+    let data = taipei;
+    if (nt)
+      try {
+        data = combine(taipei, nt);
+      } catch {
+        console.warn("新北快照驗證失敗");
+      }
+    boot(data);
+  })
   .catch(() =>
     root.render(
       <main>

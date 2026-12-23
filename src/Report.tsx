@@ -17,8 +17,70 @@ export default function Report({
 }) {
   return (
     <section className="card docs">
+      {data.extension ? (
+        <section className="nt-report">
+          <h2>新北市 · 29 區</h2>
+          <p>
+            獨立快照 {data.extension.revision}
+            ，資料時間見下表。新北採手動驗證發布，不隨臺北每日更新。
+          </p>
+          <p>
+            雙北單車合併查詢。新北捷運只顯示名錄內出口，公園只有分區名錄，餐飲缺定位資料。這三項不參與新北共同評分。跨市時可比較原始指標，或選「預算與單車」並填妥價格。
+          </p>
+          <p>
+            住宅批次 {data.extension.housing.periods.join("、")}，交易日期{" "}
+            {data.extension.housing.dates.join(" ～ ")}
+            。新北市政府、臺北市政府與內政部提供開放資料。
+          </p>
+          {(["bike", "metro", "parkDirectory"] as const).map((k, i) => {
+            const source = data.extension!.sources![k];
+            return (
+              <p key={k}>
+                <a href={source.url}>
+                  {["YouBike 站位", "捷運出口", "公園名錄"][i]}
+                </a>{" "}
+                ·{" "}
+                {k === "parkDirectory"
+                  ? source.rows
+                  : data.extension!.stats[k]![2]}{" "}
+                筆 · {source.fetched.slice(0, 10)}
+              </p>
+            );
+          })}
+          <details>
+            <summary>逐區涵蓋與缺漏</summary>
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>新北市</th>
+                    <th>公園名錄列數</th>
+                    <th>住宅揭露類型</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.keys(data.extension.areas).map((a) => (
+                    <tr key={a}>
+                      <td>{a}</td>
+                      <td>{data.extension!.parkDirectory[a] ?? "未列"}</td>
+                      <td>
+                        {data.extension!.housing.byArea[a].length || "樣本不足"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <a href="https://github.com/Lily09-project/CityScope/blob/main/docs/NEW_TAIPEI.md">
+            新北來源、授權及限制 ↗
+          </a>
+        </section>
+      ) : (
+        <p role="status">新北資料未載入，僅提供臺北市結果。</p>
+      )}
       <h2>臺北市 · 資料快照</h2>
-      <p>快照識別碼 {revision}</p>
+      <p>雙北資料組合識別碼 {revision}</p>
       {data.retained?.includes("parks") && (
         <p>
           公園 API 暫時無法連線，沿用 {data.sources?.parks.fetched}{" "}
