@@ -1,5 +1,9 @@
 # CityScope｜測試與發布
 
+## 1.0.2 前端
+
+10 項 Node 測試、型別檢查及正式建置通過。[分享測試](../tests/share.test.ts) 涵蓋一般導覽、失效與私人位置、重複地標、順序、上限、版本及權重。Chrome 在 375、768、1440 px 通過同頁切換、私人價格清除、全數失效、重搜、分享重整、四地比較及品質儀表板操作。詳見 [Playwright 腳本](../scripts/smoke.mjs)。
+
 ## 1.0.1
 
 公園獨立同步首次發布 [f785bd3](https://github.com/Lily09-project/CityScope/commit/f785bd34e3b29255d7b598f53b5f627ed84d1cc1)，擷取時間 2026-12-22 19:35:09（臺北）。手動更新成功讀取 811 筆已清理點位。雲端強制直連仍可能失敗。[整合驗證](https://github.com/Lily09-project/CityScope/actions/runs/51047698096) 已讀取 19:37:29 的新版公園資料，與 park-data 提交 3681a7a 的 811 筆內容逐一相符。

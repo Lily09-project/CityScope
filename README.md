@@ -10,7 +10,7 @@
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
 
-> **v1.0.1 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
+> **v1.0.2 涵蓋臺北市 12 區。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離皆為直線公尺。行政區住宅統計與個人價格分開呈現。
 
 ## 目錄
 
@@ -30,6 +30,10 @@
 4. 在「區域探索」選擇行政區及格網，觀察靠近市界時哪些資料退出評分。使用分享功能前會先提示省略的項目。
 
 ## 功能與限制
+
+分享連結只會帶入公開地標與偏好。同一分頁開啟另一組分享會清空原本的私人價格、落點與條件。若地標失效、重複、超過四個，或快照及權重需要確認，先核對清單再決定是否繼續。找不到地標時可重新搜尋或主動開啟示範地點。
+
+比較頁可列印報告，價格模式會先提醒報告含私人金額。資料與方法頁的[來源品質儀表板](docs/screenshots/quality.png)列出來源日期、採用率、無效比例，以及有住宅統計的行政區數。
 
 | 功能 | 解讀 |
 | --- | --- |
@@ -79,9 +83,11 @@ python -m unittest discover -s tests
 python pipeline.py
 ```
 
-原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。沒有定時排程。手動執行方式見[維運說明](docs/GITHUB_PAGES.md)。失敗時保留最後成功部署。
+原始資料放在被忽略的 `.local/raw`。同一批次可用 `python pipeline.py --offline` 重算。GitHub Actions 每日臺北時間 06:17 觸發資料更新，實際啟動時間可能延後。本機不設排程。手動執行方式見[維運說明](docs/GITHUB_PAGES.md)。失敗時保留最後成功部署。
 
 ## 文件索引
+
+[開發進度](docs/PROGRESS.md) · [效能基準](docs/PERFORMANCE.md) · [交通與資料研究](docs/TRANSPORT.md)
 
 [介面設計](DESIGN.md) · [來源](docs/SOURCES.md) · [契約](docs/DATA_CONTRACT.md) · [架構](docs/ARCHITECTURE.md) · [部署](docs/GITHUB_PAGES.md) · [發布檢查](docs/RELEASE_CHECKLIST.md) · [貢獻](CONTRIBUTING.md) · [安全](SECURITY.md)
 
