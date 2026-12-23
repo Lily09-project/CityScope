@@ -40,3 +40,7 @@ v0.1.0 的四項核心測試通過。[首次部署紀錄](https://github.com/Lil
 ## 1.0.3 介面回歸
 
 建置後執行 `node scripts/layout.mjs` 及 `node scripts/smoke.mjs`。Chrome 159 檢查 320、375、390、430、768、1024、1366、1440、1920 px。切換三種版面，確認圖層、地圖中心與鍵盤焦點。 三種視窗切換深色後重載，確認保留偏好並可回到淺色。
+
+另執行 `node scripts/routes.mjs`，逐一檢查上述九種尺寸的探索、比較、推薦與資料頁，合計 36 組。地圖操作腳本另採 320、375、430、600、760、768、1024、1440、1920 px，每個寬度測三種版面。
+
+2026-12-23 在隔離目錄執行 `python pipeline.py --published --reuse-parks` 與 schedule 模式的 snapshot_guard.py。正式快照 42ca4d3fd7a35319 通過更新檢查，候選快照 0c048cfc526af9eb 未發布。沿用 2026-12-22 19:37 的公園圖層。首次 GitHub 排程與公園重新直連仍待驗證。

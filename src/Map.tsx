@@ -33,9 +33,17 @@ export function MapPanel({
   const pick = useRef(onSelect);
   pick.current = onSelect;
   useEffect(() => {
+    // Leaflet 1.9.4 can leave an older RAF queued after a synchronous redraw.
+    // Scope the guard to this renderer and retire it before releasing its context.
+    let disposed = false;
+    const renderer = L.canvas() as L.Canvas & { _redraw(): void };
+    const redraw = renderer._redraw.bind(renderer);
+    renderer._redraw = () => {
+      if (!disposed) redraw();
+    };
     const m = L.map(container.current!, {
       zoomControl: false,
-      preferCanvas: true,
+      renderer,
       minZoom: 11,
       maxZoom: 18,
       attributionControl: false,
@@ -73,10 +81,7 @@ export function MapPanel({
     return () => {
       m.getContainer().removeEventListener("keydown", keyboard);
       obs.disconnect();
-      // Remove paths before Leaflet releases the canvas and cancels its last frame.
-      m.eachLayer((layer) => {
-        if (layer instanceof L.Path) m.removeLayer(layer);
-      });
+      disposed = true;
       m.remove();
     };
   }, []);

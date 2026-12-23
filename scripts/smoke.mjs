@@ -34,7 +34,7 @@ try {
     });
     page.on("pageerror", (e) => {
       errors.push(String(e));
-      console.log(e.message);
+      console.log(e.stack);
     });
     page.setDefaultTimeout(12000);
     await page.goto(url, { waitUntil: "domcontentloaded" });
