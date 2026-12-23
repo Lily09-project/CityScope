@@ -1,6 +1,12 @@
 # CityScope 接續紀錄
 
-基準為 [v1.0.1](https://github.com/Lily09-project/CityScope/tree/v1.0.1)。目前進度 v1.0.3，完整範圍與相依關係見[工作清單](../PLAN.md)。以 [Actions](https://github.com/Lily09-project/CityScope/actions) 的部署結果及正式站 version.txt 核對實際發布版本。
+基準為 [v1.0.1](https://github.com/Lily09-project/CityScope/tree/v1.0.1)。目前進度 v1.0.4，完整範圍與相依關係見[工作清單](../PLAN.md)。以 [Actions](https://github.com/Lily09-project/CityScope/actions) 的部署結果及正式站 version.txt 核對實際發布版本。
+
+## v1.0.4
+
+執行 10 項 Python 測試，隔離還原正式快照 42ca4d3fd7a35319，更新候選 26717cc904bea837 通過且未發布。臺北的公園沿用 2026-12-22 19:37 資料。GitHub 排程尚未到首次觸發時刻。接下來驗證手機抽屜、搜尋、三種半徑與新北資料。
+
+以下保留早期版本的工作紀錄。
 
 ## v1.0.2 驗收
 

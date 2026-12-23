@@ -13,3 +13,13 @@ GitHub Actions 每日臺北時間 06:17 觸發，可能因佇列延遲。本機�
 Pages 使用 GitHub Actions。main 推送以 Node 24、鎖定依賴及相對基底建置。PR 僅驗證。建置和瀏覽器測試成功才部署 dist，工作流程比對 version.txt 與提交。手動執行會重抓原始檔。失敗批次應保留線上版本。每次發布會先取得正式快照並封存 14 天。推送 main 若任一來源早於線上版本，沿用整份線上快照。排程及手動更新若有來源倒退會失敗並留下 Actions 錯誤。通知依 GitHub 訂閱設定。
 
 回退時從 main 建立修復分支，以 `git restore --source=<已驗證提交> -- .` 在乾淨工作樹取回版本，核對差異、建置與測試後以新提交合併。保留歷史。部署完成執行 `node scripts/smoke.mjs https://lily09-project.github.io/CityScope/` 並比對 version.txt。資料事故可從 previous-public-snapshot 下載前版做隔離重建。正式回退須另行審核，避免直接跳過時間檢查。
+
+## 1.0.4 封存與還原演練
+
+每次發布在更新之前上傳 previous-public-snapshot，隨後用 download-artifact 下載到隔離目錄，逐位元組比對原始快照。檢查連續四季、來源筆數、十二區、資料版本與清理後總量。任一步驟失敗都不會部署。這個流程不會直接把過期資料發布到線上。
+
+如需人工複驗，把封存檔還原至 .local/recovery/prior.json，保留當次對應版本的 .local/prior.json，再執行下列命令。
+
+```sh
+python -c "from snapshot_guard import verify_archive, Path; verify_archive(Path('.local/prior.json'), Path('.local/recovery/prior.json'))"
+```
