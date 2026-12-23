@@ -439,7 +439,7 @@ main {
   overflow-wrap: anywhere;
 }
 .comparison .card {
-  min-width:0;
+  min-width: 0;
   margin: 0;
 }
 .card h2 {
@@ -569,7 +569,7 @@ th:first-child {
     gap: 6px;
   }
   .comparison {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .key {
     gap: 7px;
@@ -696,6 +696,68 @@ th:first-child {
 }
 .fold {
   display: none;
+}
+.review {
+  max-width: 660px;
+  margin: 5vh auto;
+}
+.qualityGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.qualityGrid article {
+  padding: 16px;
+  background: #f3f7fb;
+  border-radius: 12px;
+}
+.qualityGrid meter {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0 0 8px;
+}
+.qualityGrid article p {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 12px 0 2px;
+}
+.printReport {
+  margin: 12px 0;
+}
+@media print {
+  header,
+  .back,
+  .switcher,
+  .picker,
+  .message,
+  .actions,
+  .settings,
+  .printReport {
+    display: none !important;
+  }
+  .comparison {
+    display: block;
+  }
+  .comparison .card,
+  main {
+    padding: 0;
+    border: none;
+    max-width: none;
+  }
+  .scroll {
+    overflow: visible;
+  }
+  table {
+    white-space: normal;
+    table-layout: fixed;
+    font-size: 10pt;
+  }
+  .score,
+  tr {
+    break-inside: avoid;
+  }
 }
 :focus-visible {
   outline: 3px solid #165aaa;

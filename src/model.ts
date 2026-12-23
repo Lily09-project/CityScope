@@ -248,17 +248,36 @@ export function validateData(data: Data) {
     Object.keys(data.areas).length !== 12 ||
     !data.city.length ||
     Object.keys(data.areas).some((k) => !data.housing.byArea[k]?.length) ||
+    [...kinds, "food"].some((k) => {
+      const counts = data.stats[k];
+      if (
+        !Array.isArray(counts) ||
+        counts.length !== 3 ||
+        !counts.every((n) => Number.isSafeInteger(n) && n >= 0)
+      )
+        return true;
+      const [rows, bad, count] = counts;
+      return rows === 0 || count + bad > rows;
+    }) ||
     !keys.every((k) => /^[0-9a-f]{64}$/.test(data.sha256[k])) ||
     kinds.some(
       (k) =>
         data.places[k].length < 100 ||
         data.places[k].length !== data.stats[k][2] ||
         data.places[k].some(
-          ([name, x, y]) => !name || !(x > 121 && x < 122 && y > 24 && y < 26),
+          ([name, x, y]) =>
+            typeof name !== "string" ||
+            !name.trim() ||
+            !Number.isFinite(x) ||
+            !Number.isFinite(y) ||
+            !(x > 121 && x < 122 && y > 24 && y < 26),
         ),
     ) ||
     data.food.length < 100 ||
-    data.food.some((row) => !row.every(Number.isSafeInteger) || row[2] <= 0) ||
+    data.food.some(
+      (row) =>
+        row.length !== 3 || !row.every(Number.isSafeInteger) || row[2] <= 0,
+    ) ||
     data.food.reduce((n, row) => n + row[2], 0) !== data.stats.food[2]
   )
     throw Error("快照驗證失敗");

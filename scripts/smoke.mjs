@@ -125,6 +125,34 @@ try {
     const link = await page.evaluate(() => window.link);
     assert(link && !link.includes("20000"));
     await page.goto(link);
+    await page
+      .locator("input[type=number]")
+      .first()
+      .waitFor({ state: "detached" });
+    const previousNames = await page.locator(".score strong").allTextContents();
+    const alternate = new URL(link),
+      params = new URLSearchParams(alternate.hash.split("?")[1]);
+    const ids = params.getAll("p");
+    params.delete("p");
+    ids.reverse().forEach((id) => params.append("p", id));
+    alternate.hash = "/compare?" + params;
+    await page.goto(alternate.href);
+    await page.waitForFunction(
+      (name) =>
+        document.querySelector(".score strong")?.textContent?.includes(name),
+      previousNames[2].slice(1).trim(),
+    );
+    params.delete("p");
+    params.append("p", "unknown");
+    alternate.hash = "/compare?" + params;
+    await page.goto(alternate.href);
+    await page.getByText("找不到分享地標").waitFor();
+    assert.equal(await page.locator(".score").count(), 0);
+    await page.getByText("重新搜尋").click();
+    await page.locator(".picker input").fill("台北車站");
+    await page.locator(".results button").first().click();
+    await page.locator(".metric").first().waitFor();
+    await page.goto(link);
     await page.reload();
     await page.locator(".score").nth(2).waitFor();
     assert.equal(await page.locator("input[type=number]").count(), 0);
@@ -133,7 +161,7 @@ try {
     await page.keyboard.press("Enter");
     await page.locator(".switcher>div").nth(3).waitFor();
     await page.locator(".cta").click();
-    await page.locator(".score").nth(3).waitFor()
+    await page.locator(".score").nth(3).waitFor();
     if (process.env.BENCH && name === "desktop")
       console.log(
         "4-place P95",
@@ -150,7 +178,12 @@ try {
           return times.sort((a, b) => a - b)[94];
         }),
       );
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"four-place overflow")
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      "four-place overflow",
+    );
     await page.getByText("清除並重設").click();
     await page.locator(".map").waitFor();
     assert.equal(
@@ -162,6 +195,7 @@ try {
     await page.locator("nav a").nth(3).click();
     await page.reload();
     await page.locator(".docs").waitFor();
+    assert.equal(await page.locator(".qualityGrid meter").count(), 4);
     console.log(name, "passed");
     await page.close();
   }

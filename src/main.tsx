@@ -1,3 +1,5 @@
+import { parseShare, type Share } from "./share.ts";
+import { Quality } from "./Quality.tsx";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -68,52 +70,51 @@ const raw = (d: Details) => [
 function boot(data: Data) {
   validateData(data);
   const { points, inspect } = prepare(data);
-  const params = new URLSearchParams(location.hash.split("?")[1]);
   const revision = data.revision ?? data.checked;
-  const expired =
-    params.has("p") &&
-    (params.get("v") !== revision ||
-      (params.has("model") && params.get("model") !== data.model));
-  if (
-    expired &&
-    !window.confirm(
-      "分享版本與目前快照不同。要用 " +
-        data.checked +
-        " 的資料重算公開地標嗎？取消將返回預設地點。",
-    )
-  ) {
-    location.replace(location.pathname + "#/");
-    location.reload();
-    return;
+  const index = new Map(points.map((p) => [p.id, p]));
+  function readShare() {
+    return parseShare(location.hash, index, revision, data.model);
   }
-  const shared = points
-    .filter((p) => params.getAll("p").includes(p.id))
-    .sort(
-      (a, b) =>
-        params.getAll("p").indexOf(a.id) - params.getAll("p").indexOf(b.id),
-    )
-    .slice(0, 4);
-  const weights = params.get("w")?.split(",").map(Number);
-  const initial =
-    weights?.length === 5 &&
-    weights.every((x) => Number.isFinite(x) && x >= 0 && x <= 100)
-      ? weights
-      : presets["均衡"];
   const areaNames = new Map(points.map((p) => [p.id, district(data, p.xy)]));
   const suggested = ["大安森林公園", "中山站出口1"]
     .map((s) => points.find((p) => p.name === s)!)
     .filter(Boolean);
-  const start = shared.length
-    ? shared
-    : suggested.length === 2
-      ? suggested
-      : points.slice(0, 2);
+  const examples = suggested.length === 2 ? suggested : points.slice(0, 2);
   const daily = data.sources?.bike?.fetched ?? data.checked;
   const parkDate = data.sources?.parks?.fetched ?? data.checked;
   const date = daily.slice(0, 10);
   const dormant = Date.now() - Date.parse(daily) > 2 * 86400000;
   const overdue = Date.now() - Date.parse(parkDate) >= 7 * 86400000;
-  function App() {
+  function Session() {
+    const [session, setSession] = useState(() => ({
+      share: readShare(),
+      key: 0,
+    }));
+    useEffect(() => {
+      const change = () => {
+        const share = readShare();
+        if (share || document.querySelector(".review"))
+          setSession((prev) => ({ key: prev.key + 1, share }));
+      };
+      window.addEventListener("hashchange", change);
+      return () => window.removeEventListener("hashchange", change);
+    }, []);
+    return <App key={session.key} shared={session.share} />;
+  }
+  function App({ shared }: { shared: Share | null }) {
+    const start = shared ? shared.points : examples;
+    const [review, setReview] = useState(
+      Boolean(
+        shared &&
+        (shared.missing ||
+          shared.over ||
+          shared.duplicates ||
+          shared.outdated ||
+          shared.invalidWeights ||
+          shared.points.length < 2),
+      ),
+    );
+
     const [personal, setPersonal] = useState(false);
     const [collapsed, collapse] = useState(false);
     const [page, setPage] = useState(route);
@@ -121,18 +122,14 @@ function boot(data: Data) {
     const [active, setActive] = useState(0);
     const [query, setQuery] = useState("");
     const [searching, search] = useState(false);
-    const [prefs, setPrefs] = useState(initial);
+    const [prefs, setPrefs] = useState(shared?.prefs ?? presets.均衡);
     const [mode, setMode] = useState("僅比較周邊");
     const [money, setMoney] = useState<Record<string, number>>({});
     const [budget, setBudget] = useState(20000);
     const [strict, setStrict] = useState(false);
     const [limit, setLimit] = useState(0);
     const [message, setMessage] = useState(
-      params.has("p")
-        ? expired
-          ? "分享資料已更新，以下使用目前快照重新計算。"
-          : "已載入公開地標與權重，未含私人價格。"
-        : "",
+      shared && !review ? "已載入公開地標，未含私人價格。" : "",
     );
     const [replace, setReplace] = useState<Place | null>(null);
     const [pickArea, setArea] = useState("大安區");
@@ -210,6 +207,13 @@ function boot(data: Data) {
           )
         )
           throw Error();
+        if (
+          hits.length !== saved.ids.length &&
+          !confirm(
+            "收藏中有地標已失效，僅載入可用的 " + hits.length + " 個地點？",
+          )
+        )
+          return;
         setActive(0);
         setList(hits.map(inspect));
         setPrefs(saved.prefs);
@@ -432,6 +436,91 @@ function boot(data: Data) {
         ))}
       </div>
     );
+    if (review && shared)
+      return (
+        <main className="review">
+          <h1>確認分享地標</h1>
+          <section className="card">
+            <h2>
+              {shared.points.length ? "部分設定需要確認" : "找不到分享地標"}
+            </h2>
+            <p>
+              收到 {shared.requested} 個地點，能載入 {shared.points.length}{" "}
+              個，失效 {shared.missing} 個。
+            </p>
+            {!!shared.duplicates && (
+              <p>略過 {shared.duplicates} 個重複地點。</p>
+            )}
+            {!!shared.over && (
+              <p>最多可比較四地，另有 {shared.over} 個地點不會載入。</p>
+            )}
+            {shared.outdated && (
+              <p>快照或評分版本不同。繼續時會使用 {date} 的資料重新計算。</p>
+            )}
+            {shared.invalidWeights && (
+              <p>權重格式有誤。繼續時會套用均衡偏好。</p>
+            )}
+            <ol>
+              {shared.points.map((p) => (
+                <li key={p.id}>{p.name}</li>
+              ))}
+            </ol>
+            {shared.points.length === 1 && <p>請再選至少一個地點才可比較。</p>}
+            <div className="actions">
+              {shared.points.length > 0 && (
+                <button
+                  className="blue"
+                  onClick={() => {
+                    setReview(false);
+                    setMessage("已載入可用公開地標，未含私人價格。");
+                  }}
+                >
+                  載入可用地標
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setList([]);
+                  setReview(false);
+                  setQuery("");
+                  search(true);
+                  history.replaceState(null, "", "#/compare");
+                }}
+              >
+                重新搜尋
+              </button>
+              <button
+                onClick={() => {
+                  setList(examples.map(inspect));
+                  setPrefs(presets.均衡);
+                  setReview(false);
+                  history.replaceState(null, "", "#/");
+                  setPage(0);
+                }}
+              >
+                開啟示範地點
+              </button>
+            </div>
+          </section>
+        </main>
+      );
+    if (!list.length)
+      return (
+        <main className="review">
+          <h1>搜尋第一個地點</h1>
+          {picker}
+          <div className="actions">
+            <button
+              onClick={() => {
+                setList(examples.map(inspect));
+                go(0);
+              }}
+            >
+              開啟示範地點
+            </button>
+          </div>
+        </main>
+      );
     return (
       <>
         <header>
@@ -726,6 +815,26 @@ function boot(data: Data) {
                   </section>
                   <section className="card">
                     <h2>生活圈評分</h2>
+                    <small>
+                      快照 {revision} · 公園 {parkDate.slice(0, 10)}
+                      {data.retained?.includes("parks")
+                        ? "（沿用前版）"
+                        : overdue
+                          ? "（待更新）"
+                          : ""}
+                    </small>
+                    <button
+                      className="printReport"
+                      onClick={() => {
+                        if (
+                          !priced ||
+                          confirm("報告會包含已輸入的私人價格。確定列印？")
+                        )
+                          window.print();
+                      }}
+                    >
+                      列印比較報告
+                    </button>
                     {list.map((l, i) => {
                       const j = included.indexOf(i);
                       return (
@@ -958,22 +1067,7 @@ function boot(data: Data) {
                   每個地點採相同分母。任一地點市界資料不完整，該項退出共同計分。個人落點和價格保留在本次頁面。街道底圖由
                   OpenStreetMap 依可視區域供應，可在圖層中關閉。
                 </p>
-                <h3>來源與品質</h3>
-                {Object.entries(data.stats).map(([k, n], i) => (
-                  <p key={k}>
-                    {
-                      (
-                        {
-                          metro: labels[1],
-                          bike: labels[2],
-                          parks: labels[3],
-                          food: labels[4],
-                        } as Record<string, string>
-                      )[k]
-                    }
-                    　來源 {n[0]} 筆 · 無效 {n[1]} 筆 · 採用 {n[2]} 筆
-                  </p>
-                ))}
+                <Quality data={data} />
                 <p>
                   房地交易採民國 {data.housing.periods.join("、")}{" "}
                   發布批次，交易日期 {data.housing.dates.join(" ～ ")}
@@ -1010,7 +1104,7 @@ function boot(data: Data) {
       </>
     );
   }
-  root.render(<App />);
+  root.render(<Session />);
 }
 function cells(data: Data, name: string) {
   const points = data.areas[name].flat(),
