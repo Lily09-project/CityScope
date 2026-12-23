@@ -39,6 +39,21 @@ jobs:
         run: |
           mkdir -p .local
           curl --fail --silent --show-error --max-time 30 --retry 2 "https://lily09-project.github.io/CityScope/taipei.json?run=$GITHUB_RUN_ID" -o .local/prior.json
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: previous-public-snapshot
+          path: .local/prior.json
+          include-hidden-files: true
+          retention-days: 14
+      - uses: actions/download-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: previous-public-snapshot
+          path: .local/recovery
+      - name: Verify restored archive before refreshing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: python -c "from snapshot_guard import verify_archive, Path; verify_archive(Path('.local/prior.json'), Path('.local/recovery/prior.json'))"
       - name: Read the latest verified park branch
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -54,13 +69,6 @@ jobs:
       - name: Reject snapshot regression
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: python snapshot_guard.py
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          name: previous-public-snapshot
-          path: .local/prior.json
-          include-hidden-files: true
-          retention-days: 14
       - run: pnpm test
       - run: pnpm build
       - name: Select test browser

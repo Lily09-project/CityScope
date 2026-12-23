@@ -83,13 +83,13 @@ def csv_rows(data, encoding="utf-8-sig"):
     return list(csv.DictReader(io.StringIO(data.decode(encoding))))
 
 
-def housing(raw, periods):
+def housing(raw, periods, county="a"):
     sales = {}
     reasons = Counter()
     rows = {}
     for period in periods:
         archive = zipfile.ZipFile(io.BytesIO(raw[period]))
-        batch = csv_rows(archive.read("a_lvr_land_a.csv"))[1:]
+        batch = csv_rows(archive.read(f"{county}_lvr_land_a.csv"))[1:]
         if not batch:
             raise ValueError("Empty housing batch")
         rows[period] = len(batch)
