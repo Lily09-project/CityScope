@@ -27,6 +27,7 @@ export function MapPanel({
   const [layers, setLayers] = useState<Kind[]>(["metro", "parks"]);
   const [street, setStreet] = useState(true);
   const [options, setOptions] = useState(false);
+  const layerButton = useRef<HTMLButtonElement>(null);
   const pin = useRef(onPin);
   pin.current = onPin;
   const pick = useRef(onSelect);
@@ -65,11 +66,17 @@ export function MapPanel({
         .addTo(m)
         .bindTooltip(area);
     }
-    const obs = new ResizeObserver(() => m.invalidateSize());
+    const obs = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) m.invalidateSize({ animate: false });
+    });
     obs.observe(container.current!);
     return () => {
       m.getContainer().removeEventListener("keydown", keyboard);
       obs.disconnect();
+      // Remove paths before Leaflet releases the canvas and cancels its last frame.
+      m.eachLayer((layer) => {
+        if (layer instanceof L.Path) m.removeLayer(layer);
+      });
       m.remove();
     };
   }, []);
@@ -141,6 +148,19 @@ export function MapPanel({
       });
       marker.on("click", () => pick.current(p));
       marker.addTo(group);
+      const icon = marker.getElement()!;
+      icon.setAttribute(
+        "aria-label",
+        String.fromCharCode(65 + i) + " " + p.name,
+      );
+      icon.setAttribute("aria-pressed", String(selected.id === p.id));
+      icon.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        pick.current(p);
+        container.current?.focus({ preventScroll: true });
+      });
     });
     return () => {
       group.remove();
@@ -150,19 +170,41 @@ export function MapPanel({
     map.current!.panTo(coords(selected.ll), { animate: false });
   }, [selected]);
   return (
-    <section className="mapwrap">
+    <section id="map-panel" className="mapwrap" aria-label="生活圈地圖">
       <div
         ref={container}
         className="map"
+        role="region"
         aria-label="臺北市生活圈地圖，方向鍵移動，Enter 加入中心點"
       />
-      <div className="mapbar">
-        <button onClick={() => setOptions(!options)} aria-expanded={options}>
+      <div
+        className="mapbar"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && options) {
+            setOptions(false);
+            layerButton.current?.focus();
+          }
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setOptions(false);
+        }}
+      >
+        <button
+          ref={layerButton}
+          aria-controls={options ? "layer-options" : undefined}
+          onClick={() => setOptions(!options)}
+          aria-expanded={options}
+        >
           <Layers />
           圖層
         </button>
         {options && (
-          <div className="layerBox">
+          <div
+            className="layerBox"
+            id="layer-options"
+            role="group"
+            aria-label="顯示圖層"
+          >
             {kinds.map((k, i) => (
               <label key={k}>
                 <input
