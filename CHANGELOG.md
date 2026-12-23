@@ -1,5 +1,11 @@
 # CityScope 更新紀錄
 
+## 1.6.0
+
+在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較六都行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。 本次依確認範圍合併發行。v1.3.1 僅有候選分支，v1.4 與 v1.5 的階段成果併入 v1.6.0。
+
+[選址與助理](docs/ASSISTANT.md) · [六都趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
+
 ## 1.3.0
 
 新增居住比較、行政區名錄、租售分組、月支出及通勤連動。環境與交通仍有待驗項目。 [v1.3.0 紀錄](docs/LIVING.md)

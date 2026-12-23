@@ -132,6 +132,7 @@ em {
   padding: 2px 6px;
 }
 .date {
+  white-space: nowrap;
   margin-left: auto;
   font-size: 13px;
   color: var(--muted);
@@ -1030,4 +1031,42 @@ th:first-child {
   margin-bottom: 20px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
+}
+/* Keep all destinations reachable as the catalogue grows. */
+header nav {
+  min-width: 0;
+  gap: clamp(5px, 1vw, 16px);
+  overflow-x: auto;
+}
+header nav a {
+  white-space: nowrap;
+  flex: none;
+}
+@media (max-width: 1480px) {
+  header {
+    gap: 10px;
+  }
+  header nav a {
+    padding-inline: 3px;
+  }
+  header .date {
+    display: none;
+  }
+}
+@media (max-width: 925px) {
+  header nav svg {
+    display: none;
+  }
+  header nav a {
+    font-size: 13px;
+  }
+}
+@media (max-width: 500px) {
+  header nav a {
+    padding: 0;
+    font-size: clamp(11px, 2.85vw, 13px);
+  }
+  header nav em {
+    display: none;
+  }
 }

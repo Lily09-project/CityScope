@@ -6,6 +6,10 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
+> **v1.6.0**　在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較六都行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。
+>
+> [選址與助理](docs/ASSISTANT.md) · [六都趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
+
 | 桌機 · 大安森林公園周邊 | 手機 · 點選位置與查看設施 |
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |

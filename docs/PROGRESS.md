@@ -1,5 +1,11 @@
 # CityScope 接續紀錄
 
+## v1.6.0
+
+本次依確認範圍合併發行。v1.3.1 僅有候選分支，v1.4 與 v1.5 的階段成果併入 v1.6.0。 在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較六都行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。
+
+原生 Safari、Android 和 iPhone 實機、NVDA、VoiceOver 及公開站內建語言模型另驗。補實地搭乘與步行、逐子類設施抽查、自然排程與公園直連追蹤、各路由引擎三輪乾淨建圖、淹水情境圖層、雙北以外的選址路網和跨市共同評分。停車與環境音量限臺北市。
+
 基準為 [v1.0.1](https://github.com/Lily09-project/CityScope/tree/v1.0.1)。目前進度 v1.1.0，完整範圍與相依關係見[工作清單](../PLAN.md)。以 [Actions](https://github.com/Lily09-project/CityScope/actions) 的部署結果及正式站 version.txt 核對實際發布版本。
 
 ## v1.0.4

@@ -1,0 +1,603 @@
+import { useState, useEffect } from "react";
+import { Download, Plus, TrendingUp, X } from "lucide-react";
+import {
+  lease,
+  purchase,
+  ages,
+  series,
+  change,
+  checkCity,
+  checkManifest,
+  type Manifest,
+  type Zone,
+  type City,
+  type TrendRow,
+} from "./trendModel.ts";
+import "./trends.css";
+
+type Picked = { city: string; zone: Zone };
+type History = {
+  label: string;
+  values: Array<TrendRow | undefined>;
+  zone: Zone;
+};
+const fmt = (x: number | undefined | null) =>
+  x == null ? "—" : x.toLocaleString("zh-TW", { maximumFractionDigits: 2 });
+const pct = (x: number | undefined) =>
+  x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1) + "%";
+const difference = (a?: number | null, b?: number | null) =>
+  a == null || b == null ? "—" : (a > b ? "+" : "") + fmt(a - b);
+const period = (q: string) => q.replace("S", " Q");
+const preferred: Record<string, string> = {
+  a: "大安區",
+  f: "三重區",
+  h: "桃園區",
+  b: "西屯區",
+  d: "東區",
+  e: "左營區",
+};
+function Select({
+  name,
+  value,
+  list,
+  set,
+}: {
+  name: string;
+  value: string;
+  list: string[];
+  set: (s: string) => void;
+}) {
+  return (
+    <label>
+      {name}
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        {list.map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function Plot({
+  history,
+  start,
+  end,
+  periods,
+}: {
+  history: History[];
+  start: number;
+  end: number;
+  periods: string[];
+}) {
+  const data = history
+    .flatMap((h) => h.values.slice(start, end + 1))
+    .filter((r) => r?.length === 7);
+  if (!data.length)
+    return (
+      <p className="tr-empty">
+        這段期間沒有可公開的中位數。可改選整戶租賃、其他區域或較長期間。
+      </p>
+    );
+  const max = Math.max(...data.map((r) => r![6]!)) * 1.08;
+  const x = (i: number) =>
+    start === end ? 350 : 80 + ((i - start) * 550) / (end - start);
+  const y = (n: number) => 224 - (n / max) * 203;
+  return (
+    <svg
+      className="tr-plot"
+      viewBox="0 0 690 270"
+      role="img"
+      aria-label="各地中位數折線與首區四分位帶，數值見下表"
+    >
+      {[0, 0.25, 0.5, 0.75, 1].map((p) => (
+        <g key={p}>
+          <path d={"M74 " + y(max * p) + "h570"} stroke="var(--line)" />
+          <text x={65} y={y(max * p) + 5} textAnchor="end">
+            {fmt(Math.round(max * p))}
+          </text>
+        </g>
+      ))}
+      {history.map(({ values, label }, index) => (
+        <g key={label} className={"tr-color" + index}>
+          {values.map((r, i) => {
+            if (!r || r.length !== 7 || i < start || i > end) return null;
+            const prior = values[i - 1];
+            return (
+              <g key={i}>
+                {prior?.length === 7 && i > start && (
+                  <>
+                    {index === 0 && (
+                      <polygon
+                        fill="currentColor"
+                        opacity=".12"
+                        points={[
+                          [x(i - 1), y(prior[4])],
+                          [x(i), y(r[4])],
+                          [x(i), y(r[6])],
+                          [x(i - 1), y(prior[6])],
+                        ].join(" ")}
+                      />
+                    )}
+                    <line
+                      x1={x(i - 1)}
+                      x2={x(i)}
+                      y1={y(prior[5])}
+                      y2={y(r[5])}
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeDasharray={["", "10 5", "4 4", "14 4 3 4"][index]}
+                    />
+                  </>
+                )}
+                <circle cx={x(i)} cy={y(r[5])} r="5" fill="currentColor">
+                  <title>
+                    {label} · {periods[i]} · {fmt(r[5])}
+                  </title>
+                </circle>
+              </g>
+            );
+          })}
+        </g>
+      ))}
+      {periods.map(
+        (q, i) =>
+          i >= start &&
+          i <= end &&
+          (i === start ||
+            i === end ||
+            ((i - start) % 3 === 0 && end - i > 1)) && (
+            <text key={q} x={x(i)} y={254} textAnchor="middle">
+              {q}
+            </text>
+          ),
+      )}
+    </svg>
+  );
+}
+export default function Trends() {
+  const [manifest, setManifest] = useState<Manifest>(),
+    [region, setRegion] = useState<City>(),
+    [key, setKey] = useState("a"),
+    [name, setName] = useState("大安區"),
+    [category, setCategory] = useState(lease[0]),
+    [age, setAge] = useState(ages[1]),
+    [pins, setPins] = useState<Picked[]>([]);
+  const [start, setStart] = useState(0),
+    [end, setEnd] = useState(11),
+    [failure, setFailure] = useState(false),
+    [retry, setRetry] = useState(0),
+    [first, setFirst] = useState(0),
+    [last, setLast] = useState(-1);
+  useEffect(() => {
+    const abort = new AbortController(),
+      signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
+    const load = async () => {
+      setFailure(false);
+      const get = async (file: string) => {
+        const r = await fetch("./trends/" + file, {
+          signal,
+          cache: "no-cache",
+        });
+        if (!r.ok) throw Error("下載失敗");
+        return r;
+      };
+      const m =
+        manifest || checkManifest(await (await get("index.json")).json());
+      if (abort.signal.aborted) return;
+      if (!manifest) setManifest(m);
+      const city = await checkCity(
+        await (
+          await get(key + "-" + m.cities[key].sha256.slice(0, 16) + ".json")
+        ).arrayBuffer(),
+        m,
+        key,
+      );
+      if (!abort.signal.aborted) setRegion(city);
+    };
+    load().catch(() => {
+      if (!abort.signal.aborted) setFailure(true);
+    });
+    return () => abort.abort();
+  }, [key, retry]);
+  const periods = manifest?.batches.map(period) ?? [],
+    schoolYears = manifest?.schoolYears.map(String) ?? [];
+  const zone = region?.zones.find((z) => z.name === name),
+    rent = lease.includes(category),
+    bucket = rent ? "全屋齡" : age,
+    unit = rent ? "元／月" : "萬元／坪";
+  const view: Picked[] =
+    zone && region
+      ? [
+          { zone, city: region.city },
+          ...pins.filter((p) => p.zone.code !== zone.code),
+        ]
+      : [];
+  const history = view.map(({ zone, city }) => ({
+    label: city + zone.name,
+    zone,
+    values: series(zone, category, bucket),
+  }));
+  const table = history.flatMap(({ values, label }) =>
+    values.flatMap((r, i) =>
+      i < start || i > end
+        ? []
+        : [
+            [
+              label,
+              periods[i],
+              fmt(r?.[3]),
+              fmt(r?.[4]),
+              fmt(r?.[5]),
+              fmt(r?.[6]),
+              pct(change(r, values[i - 1])),
+              pct(change(r, values[i - 4])),
+            ],
+          ],
+    ),
+  );
+  const right = last < 0 ? schoolYears.length - 1 : last;
+  const summary = history.map(({ label, values, zone }) => [
+    label,
+    fmt(values[start]?.[5]),
+    fmt(values[end]?.[5]),
+    pct(change(values[end], values[start])),
+    difference(values[end]?.[3], values[start]?.[3]),
+    fmt(zone.schools[first]),
+    fmt(zone.schools[right]),
+    difference(zone.schools[right], zone.schools[first]),
+  ]);
+  const title = [
+    "行政區",
+    "交易季",
+    "件數",
+    "下四分位",
+    "中位數",
+    "上四分位",
+    "季變化",
+    "年變化",
+  ];
+  const columns = [
+    "行政區",
+    periods[start],
+    periods[end],
+    "期間變化",
+    "登錄件數差",
+    schoolYears[first] + " 學年",
+    schoolYears[right] + " 學年",
+    "國小數差",
+  ];
+  function download() {
+    const rows = [
+      [category, bucket, unit, manifest!.boundary],
+      title,
+      ...table,
+      [],
+      columns,
+      ...summary,
+      ["來源", "內政部實價登錄", "教育部國小名錄", "國土測繪中心鄉鎮市區界線"],
+      [
+        "分片版本",
+        ...Object.values(manifest!.cities)
+          .filter((v) => view.some((p) => v.city === p.city))
+          .map((v) => v.sha256),
+      ],
+    ];
+    const href = URL.createObjectURL(
+      new Blob(
+        [
+          "\uFEFF",
+          rows
+            .map((row) =>
+              row.map((c) => '"' + c.replaceAll('"', '""') + '"').join(","),
+            )
+            .join("\r\n"),
+        ],
+        { type: "text/csv;charset=utf-8" },
+      ),
+    );
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "CityScope-六都趨勢.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+  }
+  function grid(label: string, head: string[], rows: string[][]) {
+    return (
+      <div className="tr-scroll" tabIndex={0} role="region" aria-label={label}>
+        <table aria-label={label}>
+          <thead>
+            <tr>
+              {head.map((s, i) => (
+                <th key={i}>{s}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => (
+              <tr key={i}>
+                {row.map((s, j) => (
+                  <td key={j}>{s}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  const medians =
+    region?.zones.flatMap((z) => series(z, category, bucket)[end]?.[5] ?? []) ??
+    [];
+  const max = Math.max(...medians, 1);
+  return (
+    <section className="tr-page">
+      <div className="tr-head">
+        <div>
+          <p>
+            六都可比較相同類型住宅的成交分布與國小名錄變化。資料依城市載入。
+          </p>
+        </div>
+        <button disabled={!zone} onClick={download}>
+          <Download />
+          下載比較 CSV
+        </button>
+      </div>
+      {manifest && (
+        <div className="tr-cities">
+          {Object.entries(manifest.cities).map(([id, c]) => (
+            <button
+              key={id}
+              aria-pressed={key === id}
+              onClick={() => {
+                if (id !== key) {
+                  setRegion(undefined);
+                  setName(preferred[id]);
+                  setKey(id);
+                }
+              }}
+            >
+              {c.city}
+            </button>
+          ))}
+        </div>
+      )}
+      {failure ? (
+        <div role="alert">
+          無法確認資料版本或連線。
+          <button
+            onClick={() => {
+              setManifest(undefined);
+              setPins([]);
+              setRetry(retry + 1);
+            }}
+          >
+            重試並更新資料
+          </button>
+        </div>
+      ) : !region || !zone || !manifest ? (
+        <p role="status">正在核對城市資料…</p>
+      ) : (
+        <>
+          <div className="tr-controls">
+            <Select
+              name="行政區"
+              value={name}
+              list={region.zones.map((z) => z.name)}
+              set={setName}
+            />
+            <Select
+              name="交易類別"
+              value={rent ? "租賃" : "買賣"}
+              list={["租賃", "買賣"]}
+              set={(s) => setCategory(s === "租賃" ? lease[0] : purchase[0])}
+            />
+            <Select
+              name="住宅類型"
+              value={category}
+              list={rent ? lease : purchase}
+              set={setCategory}
+            />
+            {!rent && (
+              <Select name="成交屋齡" value={age} list={ages} set={setAge} />
+            )}
+            <Select
+              name="起季"
+              value={periods[start]}
+              list={periods.slice(0, end + 1)}
+              set={(s) => setStart(periods.indexOf(s))}
+            />
+            <Select
+              name="迄季"
+              value={periods[end]}
+              list={periods.slice(start)}
+              set={(s) => setEnd(periods.indexOf(s))}
+            />
+          </div>
+          <div className="tr-grid">
+            <div className="tr-panel">
+              <h2>
+                {region.city} · {periods[end]}
+              </h2>
+              <svg
+                className="tr-map"
+                role="img"
+                aria-label="中位數分區圖。可使用行政區選單切換。"
+                viewBox={[
+                  -8,
+                  -8,
+                  region.view[0] + 16,
+                  region.view[1] + 16,
+                ].join(" ")}
+              >
+                {region.zones
+                  .slice()
+                  .sort((a, b) => Number(a === zone) - Number(b === zone))
+                  .map((z) => {
+                    const value = series(z, category, bucket)[end]?.[5];
+                    return (
+                      <path
+                        key={z.code}
+                        d={z.path}
+                        fillRule="evenodd"
+                        stroke={z === zone ? "#ef8422" : "var(--tr-box)"}
+                        strokeWidth={z === zone ? 2.5 : 1}
+                        vectorEffect="non-scaling-stroke"
+                        fill={value ? "#08769d" : "var(--line)"}
+                        fillOpacity={value ? 0.24 + (0.76 * value) / max : 1}
+                        onClick={() => setName(z.name)}
+                      >
+                        <title>
+                          {z.name} · {fmt(value)} {unit}
+                        </title>
+                      </path>
+                    );
+                  })}
+              </svg>
+              <p>
+                橘框為選區，藍色越深代表當季中位數越高。灰色無可公開價格。色階依各市縮放。
+              </p>
+              <button
+                disabled={
+                  pins.length === 3 ||
+                  pins.some((p) => p.zone === zone || p.zone.code === zone.code)
+                }
+                onClick={() => setPins([...pins, { city: region.city, zone }])}
+              >
+                <Plus />
+                固定{name}比較 · {pins.length}/3
+              </button>
+            </div>
+            <div className="tr-panel">
+              <h2>
+                <TrendingUp />
+                {name} · {rent ? "租金" : "成交單價"}中位數
+              </h2>
+              <div className="tr-stats" aria-live="polite">
+                <span>
+                  {periods[end]} · {unit}
+                  <strong>{fmt(history[0].values[end]?.[5])}</strong>
+                </span>
+                <span>
+                  登錄件數<strong>{fmt(history[0].values[end]?.[3])}</strong>
+                </span>
+                <span>
+                  年變化
+                  <strong>
+                    {pct(
+                      change(
+                        history[0].values[end],
+                        history[0].values[end - 4],
+                      ),
+                    )}
+                  </strong>
+                </span>
+              </div>
+              <div className="tr-tags">
+                {history.map(({ label }, i) => (
+                  <b className={"tr-color" + i} key={label}>
+                    {"ABCD"[i]} · {label}
+                  </b>
+                ))}
+              </div>
+              <Plot
+                history={history}
+                start={start}
+                end={end}
+                periods={periods}
+              />
+              <p>
+                陰影為 A 區中間 50% 的價格範圍。少於 10 筆不公開，10～29
+                筆僅列件數。缺季留白，不補零。
+              </p>
+            </div>
+          </div>
+          <div className="tr-tags">
+            {pins.map(({ city, zone: z }) => (
+              <button
+                key={z.code}
+                onClick={() =>
+                  setPins(pins.filter((p) => p.zone.code !== z.code))
+                }
+              >
+                移除 {city}
+                {z.name}
+                <X />
+              </button>
+            ))}
+            <p>固定後切換城市或行政區，最多並列四區。</p>
+          </div>
+          <section className="tr-panel">
+            <h2>兩期變化</h2>
+            <div className="tr-controls">
+              <Select
+                name="國小起始學年"
+                list={schoolYears.slice(0, right + 1)}
+                value={schoolYears[first]}
+                set={(s) => setFirst(schoolYears.indexOf(s))}
+              />
+              <Select
+                name="國小結束學年"
+                list={schoolYears.slice(first)}
+                value={schoolYears[right]}
+                set={(s) => setLast(schoolYears.indexOf(s))}
+              />
+            </div>
+            <p>
+              中位數（{unit}
+              ）及件數採上方起迄季。國小以教育部學年度名錄按代碼去重，缺登記不推定為零。
+            </p>
+            {grid("兩期變化", columns, summary)}
+          </section>
+          <section className="tr-panel">
+            <h2>逐季明細 · {unit}</h2>
+            <p>
+              季變化比上季，年變化比去年同季。分母採同一行政區、類型及屋齡的有效登錄件數。成交組成可能改變，無法由此推算個別住宅漲幅。
+            </p>
+            {grid("逐季明細", title, table)}
+          </section>
+          <section className="tr-panel">
+            <h2>六都資料範圍</h2>
+            <p>
+              僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
+            </p>
+            {grid(
+              "城市涵蓋",
+              [
+                "城市",
+                "行政區",
+                "行情",
+                "國小",
+                "設施與公園",
+                "空品",
+                "交通、步行、格網",
+              ],
+              Object.entries(manifest.cities).map(([id, c]) => [
+                c.city,
+                String(c.zones),
+                periods.length + " 季批次",
+                schoolYears.length + " 學年",
+                ...Array(3).fill(
+                  ["a", "f"].includes(id) ? "部分涵蓋" : "未整合",
+                ),
+              ]),
+            )}
+            <p>
+              交易季採民國年，最新季可能因登錄時間差低估件數。住宅限住家用且無備註，買賣排除無法拆價的車位，租賃限已申報之有效租期。名錄不能代表學區或可入學名額。
+            </p>
+            <p>
+              <a href="https://plvr.land.moi.gov.tw/DownloadOpenData">
+                內政部實價登錄
+              </a>{" "}
+              · <a href="https://data.gov.tw/dataset/6087">教育部國小名錄</a> ·{" "}
+              <a href="https://maps.nlsc.gov.tw/">
+                國土測繪中心 {manifest.boundary}
+              </a>{" "}
+              · <a href="./trends/index.json">批次清單</a> ·{" "}
+              <a href="https://data.gov.tw/license">政府資料開放授權條款</a>
+            </p>
+          </section>
+        </>
+      )}
+    </section>
+  );
+}

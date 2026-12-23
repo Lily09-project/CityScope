@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import type { Details } from "./model.ts";
 import { project, distance } from "./model.ts";
+import Noise from "./Noise.tsx";
+import Parking from "./Parking.tsx";
 import { Costs } from "./Costs.tsx";
 type Facility = [string, string, number, number, string, string];
 type Market = [
@@ -390,6 +392,8 @@ export default function Living({ list }: { list: Details[] }) {
           ],
         }))}
       />
+      <Parking list={list} />
+      <Noise list={list} />
       <section>
         <h2>公園面積與空品</h2>
         {parks.notice}

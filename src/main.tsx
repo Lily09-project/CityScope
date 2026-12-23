@@ -50,13 +50,36 @@ import "./theme";
 
 const root = createRoot(document.getElementById("root")!);
 const letter = (i: number) => String.fromCharCode(65 + i);
-const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法", "通勤", "居住"];
-const routes = ["/", "/compare", "/areas", "/data", "/commute", "/living"];
+const tabs = [
+  "探索地圖",
+  "地點比較",
+  "區域探索",
+  "資料與方法",
+  "通勤",
+  "居住",
+  "選址",
+  "趨勢",
+];
+const routes = [
+  "/",
+  "/compare",
+  "/areas",
+  "/data",
+  "/commute",
+  "/living",
+  "/recommend",
+  "/trends",
+];
 const symbols = [TrainFront, Bike, Trees, Utensils];
 const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
 const route = () =>
   Math.max(0, routes.indexOf(location.hash.slice(1).split("?")[0]));
 const MapPanel = routeComponent(() => import("./Map.tsx"), route() === 0);
+const Recommend = routeComponent(
+  () => import("./Recommend.tsx"),
+  route() === 6,
+);
+const Trends = routeComponent(() => import("./Trends.tsx"), route() === 7);
 const Living = routeComponent(() => import("./Living.tsx"), route() === 5);
 const Commute = routeComponent(() => import("./Commute.tsx"), route() === 4);
 const Report = routeComponent(() => import("./Report.tsx"), route() === 3);
@@ -646,6 +669,8 @@ function boot(data: Data) {
                 Database,
                 TrainFront,
                 MapPinned,
+                MapPin,
+                ChartNoAxesColumn,
               ][i];
               return (
                 <a
@@ -980,7 +1005,7 @@ function boot(data: Data) {
               <ArrowLeft />
               返回地圖
             </a>
-            <h1>{tabs[page]}</h1>
+            <h1>{page === 7 ? "六都趨勢" : tabs[page]}</h1>
             {page === 1 && (
               <>
                 <p>
@@ -1362,6 +1387,29 @@ function boot(data: Data) {
                   ))}
                 </div>
               </section>
+            )}
+            {page === 6 && (
+              <Deferred name="選址">
+                <Recommend
+                  data={data}
+                  spatial={spatial}
+                  places={places}
+                  onCompare={(items) => {
+                    setList(items.map(inspect));
+                    setActive(0);
+                    setMoney({});
+                    setMode("僅比較周邊");
+                    setStrict(false);
+                    setLimit(0);
+                    go(1);
+                  }}
+                />
+              </Deferred>
+            )}
+            {page === 7 && (
+              <Deferred name="趨勢">
+                <Trends />
+              </Deferred>
             )}
             {page === 5 && (
               <Deferred name="居住比較">

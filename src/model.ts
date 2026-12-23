@@ -347,9 +347,17 @@ export function ranking(result: ReturnType<typeof compare>) {
 }
 export function validateData(data: Data) {
   const check = data.parkCheck;
-  if (check !== undefined && (!check || !["API","Pages","park-data","snapshot","offline"].includes(check.source) ||
-      !["reuse","fallback","loaded"].includes(check.state) || typeof check.checked !== "string" ||
-      !Number.isFinite(Date.parse(check.checked)))) throw Error("公園更新紀錄格式不符");
+  if (
+    check !== undefined &&
+    (!check ||
+      !["API", "Pages", "park-data", "snapshot", "offline"].includes(
+        check.source,
+      ) ||
+      !["reuse", "fallback", "loaded"].includes(check.state) ||
+      typeof check.checked !== "string" ||
+      !Number.isFinite(Date.parse(check.checked)))
+  )
+    throw Error("公園更新紀錄格式不符");
   const keys = [
     "areas",
     "metro",

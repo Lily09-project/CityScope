@@ -1,0 +1,177 @@
+.rec {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  --paper: white;
+}
+.dark .rec {
+  --paper: #18293b;
+}
+.recIntro,
+.recRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.recIntro {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.recColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.recColumns section,
+.recAsk {
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 16px;
+  min-width: 0;
+}
+.recAsk {
+  margin-bottom: 14px;
+}
+.rec textarea,
+.rec input,
+.rec select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: inherit;
+  background: var(--paper);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+.rec textarea {
+  margin: 10px 0;
+  resize: vertical;
+}
+.rec h2 {
+  font-size: 18px;
+  color: var(--blue);
+  margin: 0 0 12px;
+}
+.rec h3 {
+  font-size: 16px;
+  margin: 14px 0 6px;
+}
+.rec label,
+.rec details,
+.rec p,
+.rec small {
+  display: block;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.rec small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.rec summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: var(--blue);
+}
+.recPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+}
+.rec button {
+  padding: 7px 9px;
+  min-height: 38px;
+  font-size: 13px;
+}
+.rec button[aria-pressed="true"] {
+  background: #135dc7;
+  color: white;
+  border-color: #135dc7;
+}
+.rec button.recGo {
+  width: 100%;
+  display: block;
+  justify-content: center;
+  background: #006757;
+  color: white;
+  font-size: 16px;
+  padding: 10px;
+}
+.rec svg.recGrid {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 27vw, 350px);
+  background: #eff4f6;
+  border-radius: 10px;
+}
+.recGrid rect {
+  cursor: pointer;
+}
+.recGrid rect:hover {
+  fill: #f8c451;
+}
+.recEmpty {
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  padding: 26px;
+  margin: 16px 0;
+  border-radius: 10px;
+}
+.recList {
+  display: grid;
+  gap: 6px;
+  max-height: 410px;
+  overflow: auto;
+  padding: 4px;
+  margin: 0 -4px 12px;
+}
+.recList button {
+  justify-content: space-between;
+  text-align: left;
+  gap: 8px;
+}
+.recList button strong {
+  flex-shrink: 0;
+}
+.recFactor {
+  display: grid;
+  grid-template-columns: 4em minmax(20px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  margin-block: 8px;
+}
+.recFactor meter {
+  width: 100%;
+}
+@media (max-width: 940px) {
+  .recColumns {
+    grid-template-columns: 1fr 1fr;
+  }
+  .recColumns section:first-child {
+    grid-row: span 2;
+  }
+}
+@media (max-width: 700px) {
+  .recColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recColumns section,
+  .recAsk {
+    padding: 14px;
+  }
+  .rec input,
+  .rec textarea,
+  .rec select {
+    font-size: 16px;
+  }
+}
+@media print {
+  .rec {
+    display: none !important;
+  }
+}

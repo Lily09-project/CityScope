@@ -1,5 +1,15 @@
 # CityScope｜台灣居住環境評估平台
 
+## v1.6.0 合併交付與後續清單
+
+本次依確認範圍合併發行。v1.3.1 僅有候選分支，v1.4 與 v1.5 的階段成果併入 v1.6.0。
+
+[選址與助理](docs/ASSISTANT.md) · [六都趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
+
+**後續待驗及待開發**　原生 Safari、Android 和 iPhone 實機、NVDA、VoiceOver 及公開站內建語言模型另驗。補實地搭乘與步行、逐子類設施抽查、自然排程與公園直連追蹤、各路由引擎三輪乾淨建圖、淹水情境圖層、雙北以外的選址路網和跨市共同評分。停車與環境音量限臺北市。
+
+下方版本清單為歷史紀錄，優先查閱本節與 [驗收文件](docs/ACCEPTANCE.md)。
+
 ## v1.3.1 待辦
 
 真機、NVDA 與 VoiceOver、公共路段現勘與實際搭乘、其餘五組步行差異、動態車位、噪音與淹水圖資、各市逐層抽查及 GitHub 自然排程驗證。 Safari 結果與限制見[驗收紀錄](docs/ACCEPTANCE.md)。
