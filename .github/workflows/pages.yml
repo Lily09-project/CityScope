@@ -1,5 +1,7 @@
 name: Test and publish
 on:
+  schedule:
+    - cron: '17 22 * * *'
   push:
     branches: [main]
   pull_request:
@@ -32,8 +34,13 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+      - name: Save last published snapshot
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p .local
+          curl --fail --silent --show-error --max-time 30 --retry 2 "https://lily09-project.github.io/CityScope/taipei.json?run=$GITHUB_RUN_ID" -o .local/prior.json
       - name: Read the latest verified park branch
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         continue-on-error: true
         with:
@@ -41,9 +48,19 @@ jobs:
           path: .local/park-source
           persist-credentials: false
       - name: Refresh public snapshot
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: |
           python pipeline.py --published ${{ !inputs.force_parks && '--reuse-parks' || '' }}
+      - name: Reject snapshot regression
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: python snapshot_guard.py
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: previous-public-snapshot
+          path: .local/prior.json
+          include-hidden-files: true
+          retention-days: 14
       - run: pnpm test
       - run: pnpm build
       - name: Select test browser
@@ -56,6 +73,8 @@ jobs:
       - run: node scripts/smoke.mjs
       - name: Write version marker
         run: echo "$GITHUB_SHA" > dist/version.txt
+      - if: failure()
+        run: echo "::error::CityScope validation failed. Check the build log. Existing Pages deployment is unchanged."
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
