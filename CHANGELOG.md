@@ -1,5 +1,9 @@
 # CityScope 更新紀錄
 
+## 1.3.0 候選版
+
+新增居住比較、行政區名錄、租售分組、月支出及通勤連動。環境與交通仍有待驗項目。 [候選版紀錄](docs/LIVING.md)
+
 ## 1.2.0
 
 [通勤試辦](https://lily09-project.github.io/CityScope/#/commute) 可比較跨河步行、歷史捷運班表與 22 路公車短段估時。查看四級可達格、逐段時間與每週通勤負擔。[範圍與實圖](docs/COMMUTE.md)

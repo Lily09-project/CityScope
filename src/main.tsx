@@ -50,13 +50,14 @@ import "./theme";
 
 const root = createRoot(document.getElementById("root")!);
 const letter = (i: number) => String.fromCharCode(65 + i);
-const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法", "通勤"];
-const routes = ["/", "/compare", "/areas", "/data", "/commute"];
+const tabs = ["探索地圖", "地點比較", "區域探索", "資料與方法", "通勤", "居住"];
+const routes = ["/", "/compare", "/areas", "/data", "/commute", "/living"];
 const symbols = [TrainFront, Bike, Trees, Utensils];
 const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
 const route = () =>
   Math.max(0, routes.indexOf(location.hash.slice(1).split("?")[0]));
 const MapPanel = routeComponent(() => import("./Map.tsx"), route() === 0);
+const Living = routeComponent(() => import("./Living.tsx"), route() === 5);
 const Commute = routeComponent(() => import("./Commute.tsx"), route() === 4);
 const Report = routeComponent(() => import("./Report.tsx"), route() === 3);
 const go = (i: number) => {
@@ -644,6 +645,7 @@ function boot(data: Data) {
                 MapPin,
                 Database,
                 TrainFront,
+                MapPinned,
               ][i];
               return (
                 <a
@@ -1360,6 +1362,11 @@ function boot(data: Data) {
                   ))}
                 </div>
               </section>
+            )}
+            {page === 5 && (
+              <Deferred name="居住比較">
+                <Living list={list} />
+              </Deferred>
             )}
             {page === 4 && (
               <Deferred name="通勤試辦">

@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '17 22 * * *'
   push:
-    branches: [main]
+    branches: [main, develop/v1.3.0]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -34,6 +34,22 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
+      - name: Check park API availability on candidate runner
+        if: github.ref == 'refs/heads/develop/v1.3.0'
+        run: |
+          python - <<'PY'
+          import requests
+          from pipeline import URLS
+          try:
+              r = requests.get(URLS['parks'], timeout=(5, 15))
+              r.raise_for_status()
+              rows = r.json()
+              if not isinstance(rows, list) or len(rows) < 100 or not all(isinstance(x, dict) and {'pm_name','pm_Longitude','pm_Latitude'} <= x.keys() for x in rows):
+                  raise ValueError('schema')
+              print('Park API reachable, rows', len(rows))
+          except (ValueError, requests.RequestException) as exc:
+              print('::warning::Park API unavailable or invalid on hosted runner: ' + type(exc).__name__)
+          PY
       - name: Save last published snapshot
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
@@ -83,6 +99,7 @@ jobs:
       - run: node scripts/scoring.mjs
       - run: node scripts/spatial.mjs
       - run: node scripts/commute.mjs
+      - run: node scripts/living.mjs
       - name: Write version marker
         run: echo "$GITHUB_SHA" > dist/version.txt
       - if: failure()

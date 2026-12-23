@@ -62,3 +62,7 @@ Python 14 項、Node 21 項、36 組路由及 27 組版面通過。見[跨市與
 ## v1.2.0
 
 Python 14 項與 Node 31 項通過。Chrome、Edge 驗證[跨河與轉乘試辦](COMMUTE.md)、九種寬度、鍵盤格心、四地三目的地、公開 CSV、同頁分享、過期連結、私人落點、損壞路網及重試。另跑既有 smoke、region、scoring、spatial、routes、layout、cold。未實測 Firefox、Safari、讀屏、真機與現場搭乘。
+
+## v1.3.0 候選版
+
+Python 17 項、Node 33 項、九種寬度。Chrome、Edge、Playwright Firefox 測試成本、隱私、失敗重試，Mozilla Firefox 162.0.2 重測正式站及本機通勤，本機另驗月費。未完成項目見[交叉驗證](ROUTE_CHECK.md)。 [細節與驗收範圍](LIVING.md)

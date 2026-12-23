@@ -1,3 +1,4 @@
+import { Costs } from "./Costs.tsx";
 import { useEffect, useState, useMemo } from "react";
 import { loadWalk, type Walk, type WalkCell } from "./walk.ts";
 import { dates, transitStops, version } from "./transit.ts";
@@ -520,6 +521,29 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
           />
         </div>
       </div>
+      <details>
+        <summary>試算住房與通勤月支出</summary>
+        <Costs
+          key={JSON.stringify([origins, goals, mode])}
+          names={origins.map((o) => o.name)}
+          targets={goals.map((t) => t.point.name)}
+          initial={matrix.map((row) => ({
+            housing: "",
+            fixed: "0",
+            ticket: "0",
+            rides: row.map((r, j) => ({
+              frequency: String(goals[j].weekly),
+              unit: "weekly",
+              out: "",
+              back: "",
+              pass: false,
+              seconds: typeof r === "string" ? "" : String(r.seconds),
+              returnSeconds: "",
+              uncertain: typeof r === "string" || r.estimated,
+            })),
+          }))}
+        />
+      </details>
       <section className="tripTable">
         <h2>每週通勤比較</h2>
         <p>

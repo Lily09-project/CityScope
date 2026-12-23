@@ -1,0 +1,103 @@
+.living,
+.costs {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  line-height: 1.6;
+}
+.living > section,
+.journeys > .costs {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.costHead,
+.budget,
+.nearRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.costHead > :first-child {
+  margin-right: auto;
+}
+.costGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.costGrid article {
+  padding: 17px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.dark .costGrid article {
+  background: #13263b;
+}
+.nearRow {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.nearRow > :last-child {
+  text-align: right;
+}
+.metric,
+.total b {
+  font-size: 24px;
+  color: var(--blue);
+  display: block;
+  margin: 8px 0;
+}
+.total {
+  border-left: 4px solid var(--blue);
+  padding: 0 12px;
+  margin: 14px 0;
+}
+.costFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.costs fieldset {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  margin: 14px 0;
+  border: 1px solid var(--line);
+}
+.costs label {
+  display: block;
+  font-size: 14px;
+  min-width: 0;
+}
+.costs :is(input:not([type="checkbox"]), select) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin: 5px 0;
+}
+.costs [aria-invalid="true"] {
+  outline: 2px solid #de642a;
+}
+.costs small,
+.living p {
+  color: var(--muted);
+}
+@media print {
+  .living,
+  .costs {
+    display: none !important;
+  }
+}

@@ -27,7 +27,7 @@ try {
     [1920, 1080],
   ]) {
     await page.setViewportSize({ width, height });
-    for (const route of ["/", "/compare", "/areas", "/data"]) {
+    for (const route of ["/", "/compare", "/areas", "/data", "/commute", "/living"]) {
       await page.evaluate((hash) => (location.hash = hash), route);
       await page.waitForTimeout(160);
       const overflow = await page.evaluate(

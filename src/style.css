@@ -1,3 +1,12 @@
+@media (max-width: 400px) {
+  header nav a {
+    font-size: 11px;
+    padding: 0;
+  }
+  header nav em {
+    display: none;
+  }
+}
 * {
   box-sizing: border-box;
 }

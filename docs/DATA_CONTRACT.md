@@ -17,3 +17,7 @@ schema 1，model 1.0。checked 採最早擷取時間。sources 包含 URL、筆�
 ## v1.2.0
 
 通勤資料由 walk.json、walk.bin 和 transitSchedule.ts 組成。前兩者驗證 SHA-256，班表編入按需載入模組，分享驗證兩者版次。見[路網](WALK.md)與[交通](TRANSIT.md)。
+
+## v1.3.0 候選版
+
+facilities 列為分類、名稱、投影公尺 x 與 y、行政區、OSM 識別。registers 依區與類別給件數。parks-area 列區名、公園面和行政區面積平方公尺。market 含區、交易別、類別、屋齡、季別、件數及可選三個分位值。缺資料不填零。 [細節與驗收範圍](LIVING.md)
