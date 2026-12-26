@@ -990,8 +990,13 @@ th:first-child {
     border-radius: 8px;
     background: var(--line);
   }
+  /* No room for it on phones, but screen readers still need the page heading. */
   .split .heading h1 {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .split .cta {
     position: static;
