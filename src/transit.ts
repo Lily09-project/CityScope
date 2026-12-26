@@ -118,6 +118,7 @@ export function trip(
   date: string,
   startSeconds: number,
   mode: "metro" | "bus" | "both",
+  timetable: typeof schedule = schedule,
 ): Route | string {
   const day = dates.indexOf(date);
   if (
@@ -181,7 +182,7 @@ export function trip(
       extend(exit, "exit", [walk(node, exit, 120, "站內出站估時")]);
     }
     if (mode !== "bus" && previous !== "exit") {
-      for (const s of schedule) {
+      for (const s of timetable) {
         if (s.origin !== station(node) || previous === s.line) continue;
         const transfer = entrances.has(node);
         const access = transfer ? (node === "台北車站" ? 360 : 240) : 120;

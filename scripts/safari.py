@@ -4,7 +4,7 @@ import http.server
 import threading
 from selenium import webdriver
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
+from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.support.ui import WebDriverWait
 
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory="dist")
@@ -13,7 +13,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
     try:
         with webdriver.Safari() as browser:
             print("Safari", browser.capabilities.get("browserVersion"), flush=True)
-            wait = WebDriverWait(browser, 45)
+            wait = WebDriverWait(browser, 45, ignored_exceptions=(StaleElementReferenceException,))
             def find(selector):
                 return wait.until(lambda b: b.find_element(By.CSS_SELECTOR, selector))
 
@@ -24,7 +24,9 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
 
             base = f"http://127.0.0.1:{server.server_port}/"
             def button(name):
-                wait.until(lambda b: b.find_element(By.XPATH, f"//button[normalize-space(.)='{name}']")).click()
+                target = wait.until(lambda b: b.find_element(By.XPATH, f"//button[normalize-space(.)='{name}']"))
+                browser.execute_script("arguments[0].scrollIntoView({block:'center'})", target)
+                target.click()
 
             browser.get(base + "#/commute")
             wait.until(lambda b: find(".tripDetail strong").text == "34 分 7 秒")
@@ -44,6 +46,8 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             find(".recGrid rect")
             browser.get(base + "#/trends")
             find(".tr-stats")
+            button("連江縣")
+            wait.until(lambda b: len(b.find_elements(By.CSS_SELECTOR,".tr-map path"))==4)
             print("Selection, trends, environment passed")
             print("Transfer, cells, river walk, housing and PM2.5 passed")
     finally:

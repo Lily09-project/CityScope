@@ -1,5 +1,13 @@
 import { labels, type Data } from "./model.ts";
 
+const reasons = {
+  format: "回應空白或格式不符",
+  coverage: "有效點位不足",
+  quality: "日期或點位驗證失敗",
+  network: "無法連線或服務異常",
+  timeout: "連線逾時",
+  "429": "來源限制請求頻率",
+};
 export function Quality({ data }: { data: Data }) {
   return (
     <section className="quality">
@@ -10,6 +18,10 @@ export function Quality({ data }: { data: Data }) {
           Object.keys(data.extension?.areas ?? {}).length}{" "}
         區。採用率是清理後保留的列數比例，不能代表地理涵蓋率。
       </p>
+      <p>
+        GitHub 每日預定臺灣時間 06:17
+        檢查，實際執行可能延遲。公園點位成功取得滿七天才重抓，失敗保留原日期。
+      </p>
       <div className="qualityGrid">
         {(["metro", "bike", "parks", "food"] as const).map((key, i) => {
           const [rows, bad, count] = data.stats[key],
@@ -18,9 +30,17 @@ export function Quality({ data }: { data: Data }) {
             <article key={key}>
               <strong>{labels[i + 1]}</strong>
               <small>
-                {data.retained?.includes(key) ? "沿用前版" : "擷取日期"}　
-                {source?.fetched.slice(0, 10) ?? "未記錄"}
+                {data.retained?.includes(key)
+                  ? "沿用前版，最後成功"
+                  : "最後成功"}
+                　{source?.fetched.slice(0, 10) ?? "未記錄"}
               </small>
+              {key !== "parks" && source && (
+                <small>
+                  檢查於 {source.fetched.slice(0, 16).replace("T", " ")} ·
+                  下次於每日更新
+                </small>
+              )}
               {key === "parks" && (
                 <small>
                   {data.parkCheck ? (
@@ -44,6 +64,23 @@ export function Quality({ data }: { data: Data }) {
                     Date.now() - Date.parse(source.fetched) >= 604800000 &&
                     " · 已達七天，待更新"}
                   <br />
+                  {data.parkCheck?.state === "fallback" && (
+                    <>
+                      {reasons[data.parkCheck.reason!] || "來源或驗證異常"} ·
+                      下次執行重試
+                      <br />
+                    </>
+                  )}
+                  {source &&
+                    Date.now() - Date.parse(source.fetched) < 604800000 && (
+                      <>
+                        下次抓取不早於{" "}
+                        {new Date(
+                          Date.parse(source.fetched) + 604800000,
+                        ).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}
+                        <br />
+                      </>
+                    )}
                   僅指公園點位，面積另計。
                 </small>
               )}

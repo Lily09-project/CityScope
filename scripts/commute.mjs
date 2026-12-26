@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -9,11 +9,14 @@ const base =
   process.argv[2] ||
   "http://127.0.0.1:" + server.httpServer.address().port + "/";
 const url = base + "#/commute";
-const browser = await chromium.launch({
-  channel:
-    process.env.BROWSER_CHANNEL ||
-    (process.platform === "win32" ? "chrome" : undefined),
-});
+const browser =
+  process.env.BROWSER_CHANNEL === "firefox"
+    ? await firefox.launch()
+    : await chromium.launch({
+        channel:
+          process.env.BROWSER_CHANNEL ||
+          (process.platform === "win32" ? "chrome" : undefined),
+      });
 try {
   const p = await browser.newPage({ viewport: { width: 1440, height: 1050 } });
   p.setDefaultTimeout(18000);
@@ -119,6 +122,14 @@ try {
   await p.unroute("**/walk.bin");
   await click("重試通勤資料");
   await q(".tripDetail").waitFor();
+  await p.getByText("雙北捷運走廊試算", { exact: true }).click();
+  await p.route("**/metro-f.json", (r) => r.fulfill({ body: "{}" }), {
+    times: 1,
+  });
+  await click("核對走廊旅次");
+  await p.getByText(/缺少相符的城市資料/).waitFor();
+  await click("核對走廊旅次");
+  await p.getByText(/共 [0-9]+ 秒 · 站內/).waitFor();
   assert.deepEqual(errors, []);
   console.log({
     url,

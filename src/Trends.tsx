@@ -192,7 +192,10 @@ export default function Trends() {
         m,
         key,
       );
-      if (!abort.signal.aborted) setRegion(city);
+      if (!abort.signal.aborted) {
+        setName(preferred[key] ?? city.zones[0].name);
+        setRegion(city);
+      }
     };
     load().catch(() => {
       if (!abort.signal.aborted) setFailure(true);
@@ -217,7 +220,23 @@ export default function Trends() {
     zone,
     values: series(zone, category, bucket),
   }));
-  const table = history.flatMap(({ values, label }) =>
+  const comparable = periods.flatMap((q, i) =>
+    i >= start &&
+    i <= end &&
+    history.length > 1 &&
+    history.every((h) => h.values[i]?.length === 7)
+      ? [q]
+      : [],
+  );
+  function reason(city: string, i: number, r?: TrendRow) {
+    if (r) return r.length === 7 ? "可比較價格" : "10～29 件，只列件數";
+    const meta = Object.values(manifest!.cities).find((m) => m.city === city)!;
+    if (rent && meta.missingRent.includes(manifest!.batches[i]))
+      return "當季缺租賃檔";
+    if (["新竹市", "嘉義市"].includes(city)) return "無可對應的分區行情";
+    return "無資料或未滿 10 件";
+  }
+  const table = history.flatMap(({ values, label, zone }, index) =>
     values.flatMap((r, i) =>
       i < start || i > end
         ? []
@@ -231,6 +250,8 @@ export default function Trends() {
               fmt(r?.[6]),
               pct(change(r, values[i - 1])),
               pct(change(r, values[i - 4])),
+              zone.code,
+              reason(view[index].city, i, r),
             ],
           ],
     ),
@@ -255,6 +276,8 @@ export default function Trends() {
     "上四分位",
     "季變化",
     "年變化",
+    "區碼",
+    "公開範圍",
   ];
   const columns = [
     "行政區",
@@ -297,7 +320,7 @@ export default function Trends() {
     );
     const a = document.createElement("a");
     a.href = href;
-    a.download = "CityScope-六都趨勢.csv";
+    a.download = "CityScope-全臺趨勢.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(href), 2000);
   }
@@ -334,7 +357,8 @@ export default function Trends() {
       <div className="tr-head">
         <div>
           <p>
-            六都可比較相同類型住宅的成交分布與國小名錄變化。資料依城市載入。
+            全臺 22
+            縣市可查國小名錄，具足夠樣本的行政區可比較相同類型住宅的成交分布與國小名錄變化。資料依城市載入。
           </p>
         </div>
         <button disabled={!zone} onClick={download}>
@@ -351,7 +375,7 @@ export default function Trends() {
               onClick={() => {
                 if (id !== key) {
                   setRegion(undefined);
-                  setName(preferred[id]);
+                  setName("");
                   setKey(id);
                 }
               }}
@@ -553,12 +577,30 @@ export default function Trends() {
             <p>
               季變化比上季，年變化比去年同季。分母採同一行政區、類型及屋齡的有效登錄件數。成交組成可能改變，無法由此推算個別住宅漲幅。
             </p>
+            <p role="status">
+              {history.length > 1
+                ? "同房型、屋齡與季別，所有選區均有中位數的共同季度共 " +
+                  comparable.length +
+                  " 季" +
+                  (comparable.length
+                    ? "（" + comparable.join("、") + "）"
+                    : "，請調整條件")
+                : "固定此區後再選其他區，可檢查共同季度。"}{" "}
+            </p>
+            {history.map((h, j) => (
+              <p key={h.zone.code}>
+                {h.label} · {periods[end]}　
+                {reason(view[j].city, end, h.values[end])}
+              </p>
+            ))}
             {grid("逐季明細", title, table)}
           </section>
           <section className="tr-panel">
-            <h2>六都資料範圍</h2>
+            <h2>全臺資料範圍</h2>
             <p>
-              僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
+              行情統計 {periods[0]} 至 {periods[11]} 任一季達門檻的區數，國小採{" "}
+              {schoolYears.at(-1)}{" "}
+              學年。缺少名錄紀錄時保留空值。設施、空品無共同歷史快照，通勤、費用及推薦僅限雙北試點。僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
             </p>
             {grid(
               "城市涵蓋",
@@ -574,8 +616,14 @@ export default function Trends() {
               Object.entries(manifest.cities).map(([id, c]) => [
                 c.city,
                 String(c.zones),
-                periods.length + " 季批次",
-                schoolYears.length + " 學年",
+                c.samples +
+                  " 區有件數 · " +
+                  c.prices +
+                  " 區有價格" +
+                  (c.missingRent.length
+                    ? " · 缺 " + c.missingRent.length + " 季租檔"
+                    : ""),
+                c.schools + " 區有名錄",
                 ...Array(3).fill(
                   ["a", "f"].includes(id) ? "部分涵蓋" : "未整合",
                 ),

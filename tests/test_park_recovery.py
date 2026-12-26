@@ -7,6 +7,19 @@ import pipeline as p
 
 
 class ParkRecovery(unittest.TestCase):
+    def test_reason_and_recovery(self):
+        previous = json.loads(Path("public/taipei.json").read_bytes())
+        checked = p.park_time(previous)
+        for error,label in [(p.requests.Timeout(),"timeout"),(ValueError(),"format")]:
+            reasons=[]
+            with patch("pipeline.download",side_effect=error),patch("pipeline.time.sleep"):
+                self.assertIsNone(p.fetch("parks","",False,reasons))
+            self.assertEqual(reasons[-1],label)
+        new=copy.deepcopy(previous)
+        new["sources"]["parks"]["fetched"]=(checked+p.timedelta(days=8)).isoformat()
+        self.assertIs(p.newest_layer(previous,new,checked+p.timedelta(days=9)),new)
+        self.assertEqual(p.park_time(previous),checked)
+
     def test_malformed_response_keeps_snapshot(self):
         with patch("pipeline.download", side_effect=ValueError("schema")) as get:
             self.assertIsNone(p.fetch("parks", "", False))

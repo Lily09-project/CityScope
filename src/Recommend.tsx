@@ -6,7 +6,6 @@ import {
   features,
   templates,
   defaults,
-  rank,
   validate,
   cellFor,
   grid,
@@ -15,7 +14,14 @@ import {
   type Ranked,
   type Status,
 } from "./recommendation.ts";
-import { parseRequest, modelChoice, modelPrompt } from "./request.ts";
+import { SelectionDiff } from "./SelectionDiff.tsx";
+import { snapshot, scopeKey, type Snapshot } from "./selection.ts";
+import {
+  scenarioIntent,
+  parseRequest,
+  modelChoice,
+  modelPrompt,
+} from "./request.ts";
 import "./recommend.css";
 
 type Props = {
@@ -65,7 +71,24 @@ function Heat({
         className="recGrid"
         viewBox={[-step, -step, w + step * 2, h + step * 2].join(" ")}
         role="img"
-        aria-label="北向上，顏色由淺至深代表分數提高。可用右側清單選取"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          const step =
+            e.key === "ArrowRight" || e.key === "ArrowDown"
+              ? 1
+              : e.key === "ArrowLeft" || e.key === "ArrowUp"
+                ? -1
+                : 0;
+          if (!step) return;
+          e.preventDefault();
+          pick(
+            rows[
+              (rows.findIndex((r) => r.p.id === focus) + step + rows.length) %
+                rows.length
+            ].p.id,
+          );
+        }}
+        aria-label="北向上，顏色由淺至深代表分數提高。可用方向鍵依清單順序或由右側清單選取"
       >
         {rows.map((r) => (
           <rect
@@ -131,11 +154,53 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
   const [saved, save] = useState<Place[]>([]),
     [previous, remember] = useState<string>(""),
     [source, stamp] = useState("");
-  const [lastKey, setLastKey] = useState("");
+  const [context, setContext] = useState({ key: "", walk: "", valid: false });
+  const [changes, track] = useState<Needs[]>([]);
+  const [title, setTitle] = useState("");
+  const [timing, measure] = useState("");
+  const generation = useRef(0);
+  const lastKey = context.valid ? context.key : "";
+  const keyNow = scopeKey(data, size, places, draft);
+  const comparable =
+    context.key === keyNow && draft === applied && !busy && cells.length > 0;
+  function clear() {
+    track([]);
+    relax(null);
+  }
+  function show(n: Needs, label: string) {
+    stopAI();
+    propose(null);
+    tell("預覽已列在「04 方案比較」，原條件尚未變動。");
+    setTitle(label);
+    relax(n);
+  }
+  function exchange(n: Needs) {
+    stopAI();
+    propose(null);
+    tell("");
+    set(n);
+    apply(n);
+    relax(null);
+  }
+  function rollback() {
+    if (preview) {
+      relax(null);
+      tell("已取消預覽");
+      return;
+    }
+    if (changes.length) {
+      exchange(changes.at(-1)!);
+      track(changes.slice(0, -1));
+      say("已復原上次方案");
+      return;
+    }
+    tell("目前沒有可復原的方案。");
+  }
   const [preview, relax] = useState<Needs | null>(null);
   const pending = useRef<AbortController | null>(null),
     inference = useRef<AbortController | null>(null);
   const cancel = () => {
+    generation.current++;
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -167,16 +232,28 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
     undo([]);
     apply(defaults);
     write("");
+    setBatch(null);
     update([]);
     price({});
     save([]);
     select("");
-    setLastKey("");
+    setContext({ key: "", walk: "", valid: false });
+    clear();
+    measure("");
     say("");
     remember("");
   }
   function proposeText() {
     stopAI();
+    const intent = scenarioIntent(text, draft);
+    if (intent) {
+      propose(null);
+      if (intent.type === "ask") tell(intent.message);
+      else if (!comparable) tell("請先確認選址，再調整一項條件。");
+      else if (intent.type === "undo") rollback();
+      else show(intent.next, intent.label);
+      return;
+    }
     const result = parseRequest(text, draft, areas);
     propose(result.questions.length ? null : result.n);
     tell(
@@ -212,9 +289,21 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
       if (!controller.signal.aborted) aiBusy(false);
     }
   }
-  const rows = useMemo(
-    () => rank(cells, applied, prices),
-    [cells, applied, prices],
+  const [batch, setBatch] = useState<Snapshot | null>(null);
+  const baseline = useMemo(
+    () =>
+      batch && batch.needs === applied && batch.prices === prices
+        ? batch
+        : snapshot(context.key, context.walk, source, applied, prices, cells),
+    [batch, context, source, cells, applied, prices],
+  );
+  const rows = baseline.rows;
+  const alternative = useMemo(
+    () =>
+      preview && comparable
+        ? snapshot(context.key, context.walk, source, preview, prices, cells)
+        : null,
+    [context, source, cells, preview, prices, comparable],
   );
   const groups = statuses.map((s) => rows.filter((r) => r.status === s));
   const current = rows.find((r) => r.p.id === focus) ?? rows[0];
@@ -226,6 +315,18 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
       if (groups[statuses.indexOf(r.status)].indexOf(r) >= top) limit(1000);
     }
   }
+  useEffect(() => {
+    if (!focus || busy) return;
+    const r = rows.find((x) => x.p.id === focus);
+    if (!r) return;
+    changeTab(r.status);
+    if (rows.filter((x) => x.status === r.status).indexOf(r) >= top)
+      limit(1000);
+  }, [rows]);
+  useEffect(() => {
+    cancel();
+    relax(null);
+  }, [keyNow]);
   async function run(n: Needs = draft) {
     const invalid = validate(n);
     if (invalid) {
@@ -240,34 +341,82 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
     pending.current = c;
     say("正在整理格心與圖層…");
     try {
-      const key = JSON.stringify([
-        size,
-        n.area,
-        !!n.minutes,
-        n.destination,
-        n.mode,
-        n.time,
-      ]);
+      const key = scopeKey(data, size, places, n);
+      const token = generation.current;
+      const start = performance.now();
+      let spatialMs = 0,
+        tripMs = 0,
+        download = 0,
+        first = 0;
+      function publish(
+        out: Cell[],
+        prices: Record<string, number>,
+        walkVersion = context.walk,
+        libraryVersion = source,
+      ) {
+        const t = performance.now();
+        const result = snapshot(
+          key,
+          walkVersion,
+          libraryVersion,
+          n,
+          prices,
+          out,
+        );
+        setBatch(result);
+        first ||= performance.now() - start;
+        const sort = performance.now() - t;
+        const best =
+          result.rows.find((x) => x.p.id === focus) ?? result.rows[0];
+        clear();
+        price(prices);
+        apply(n);
+        set(n);
+        update(out);
+        select(best.p.id);
+        changeTab(best.status);
+        limit(
+          result.rows.filter((x) => x.status === best.status).indexOf(best) >=
+            top
+            ? 1000
+            : top,
+        );
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (generation.current !== token) return;
+            const total = performance.now() - start;
+            measure(
+              [
+                ["下載與載入", download],
+                ["空間", spatialMs],
+                ["交通", tripMs],
+                ["排序", sort],
+                ["首批計算", first],
+                ["完整繪製", total],
+              ]
+                .map(([k, v]) => k + " " + Number(v).toFixed(1) + " ms")
+                .join(" · "),
+            );
+          }),
+        );
+      }
       if (lastKey === key && cells.length) {
         const old =
           applied.cost === n.cost && applied.unit === n.unit ? prices : {};
-        const best = rank(cells, n, old)[0];
         remember(
           groups[0].length +
             " 處符合" +
             (groups[0][0] ? "，首選 " + groups[0][0].p.name : ""),
         );
-        price(old);
-        apply(n);
-        select(best.p.id);
-        changeTab(best.status);
-        limit(5);
+        publish(cells, old);
         say("已比較 " + cells.length + " 處 · 沿用前次格心，已更新排名");
         return;
       }
       const points = size ? grid(data, n.area, size) : places;
       if (!points.length) throw Error("此範圍無可用格心");
       const target = transitStops.find((x) => x.id === n.destination);
+      spatialMs = performance.now() - start;
+      const loadStart = performance.now();
       const [lib, walk] = await Promise.all([
         libraries(c.signal).catch(() => null),
         n.minutes
@@ -280,11 +429,18 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
         ),
       ]);
       if (c.signal.aborted) return;
+      download = performance.now() - loadStart;
+      const plannerStart = performance.now();
       const find = walk && planner(walk);
+      tripMs += performance.now() - plannerStart;
+      let lastYield = performance.now();
       const out: Cell[] = [];
       for (const p of points) {
+        const routeStart = performance.now();
         const trip =
           find && target ? find(p, n.time, n.mode).route(target) : null;
+        const inspectStart = performance.now();
+        tripMs += inspectStart - routeStart;
         out.push(
           cellFor(
             spatial.inspect(p),
@@ -294,9 +450,13 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
               : null,
           ),
         );
-        if (out.length % (find ? 1 : 12) === 0) {
+        spatialMs += performance.now() - inspectStart;
+        if (out.length === Math.min(12, points.length))
+          first = performance.now() - start;
+        if (out.length === 1 || performance.now() - lastYield >= 18) {
           say("評估格心 " + out.length + " / " + points.length);
           await delay();
+          lastYield = performance.now();
           if (c.signal.aborted) return;
         }
       }
@@ -313,21 +473,22 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                 groups[0][0].score?.toFixed(1)
               : ""),
         );
-      const best = rank(out, n, values)[0];
-      setLastKey(
-        lib && (!n.minutes || walk) && out.every((c) => c.metrics[3] !== null)
-          ? key
-          : "",
-      );
+      setContext({
+        key,
+        walk: walk?.version ?? (n.minutes ? "未載入" : "未使用"),
+        valid:
+          !!lib &&
+          (!n.minutes || !!walk) &&
+          out.every((c) => c.metrics[3] !== null),
+      });
       stamp(lib?.date ?? "未載入");
-      price(values);
-      apply(n);
-      set(n);
-      update(out);
-      select(best.p.id);
-      changeTab(best.status);
+      publish(
+        out,
+        values,
+        walk?.version ?? (n.minutes ? "未載入" : "未使用"),
+        lib?.date ?? "未載入",
+      );
       save([]);
-      limit(5);
       say(
         [
           "已比較 " + out.length + " 處",
@@ -362,9 +523,6 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
     </label>
   );
   const visible = groups[statuses.indexOf(tab)];
-  const alternatives = preview
-    ? rank(cells, preview, prices).filter((x) => x.status === "符合")
-    : [];
   return (
     <section className="rec">
       <div className="recIntro">
@@ -427,6 +585,9 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           僅接收預設偏好詞，需已有可用模型。兩者都要確認才會套用。
         </small>
         <p role="status">{note}</p>
+        <small>
+          確認選址後可問「只多五分鐘會多哪些選擇」，或輸入「撤銷」。
+        </small>
         {proposal && (
           <button
             onClick={() => {
@@ -622,6 +783,17 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
             </button>
           )}
           <p role="status">{message}</p>
+          {timing && !busy && (
+            <details>
+              <summary>上次計算時間</summary>
+              <small>{timing}</small>
+            </details>
+          )}
+          {!!cells.length && context.key !== keyNow && (
+            <p role="status">
+              候選範圍、通勤或資料版本已改變，請重新確認選址才能比較。
+            </p>
+          )}
           {cells.length > 0 && draft !== applied && (
             <small>下方仍顯示前次確認的結果。</small>
           )}
@@ -631,7 +803,7 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           {current ? (
             <>
               <Heat rows={rows} pick={pick} focus={current.p.id} />
-              <h3>{current.p.name}</h3>
+              <h3 aria-live="polite">{current.p.name}</h3>
               <p>
                 {current.status}　<strong>{current.score?.toFixed(1)}</strong>
               </p>
@@ -655,9 +827,13 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                   autoComplete="off"
                   disabled={busy}
                   value={current.price || ""}
-                  onChange={(e) =>
-                    price({ ...prices, [current.p.id]: Number(e.target.value) })
-                  }
+                  onChange={(e) => {
+                    clear();
+                    price({
+                      ...prices,
+                      [current.p.id]: Number(e.target.value),
+                    });
+                  }}
                 />
               </label>
               <small>
@@ -793,7 +969,10 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                       {i + 1}　{r.p.name}
                     </span>
                     <strong>
-                      {r.score?.toFixed(1) ?? r.fail[0] ?? "缺 " + r.missing[0]}
+                      {r.score?.toFixed(1) ??
+                        [...r.fail, ...r.missing.map((x) => "缺 " + x)].join(
+                          " · ",
+                        )}
                     </strong>
                   </button>
                 ))}
@@ -819,64 +998,42 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                   </button>
                 </>
               )}
-              <details open={!groups[0].length}>
-                <summary>放寬一項條件</summary>
-                <small>各原因可能重疊。調整預算時請同步確認費用權重。</small>
-                <div className="recRow">
-                  {(
-                    [
-                      ["budget", "預算", 1000],
-                      ["minutes", "通勤", 5],
-                      ["metro", "捷運", 100],
-                      ["park", "公園", 100],
-                      ["library", "圖書館", 100],
-                    ] as const
-                  ).map(([key, name, inc]) => {
-                    const alt = { ...applied, [key]: applied[key] + inc };
-                    const rejected = rows.filter((r) =>
-                      r.fail.some((x) =>
-                        key === "budget"
-                          ? /超支|預算/.test(x)
-                          : x.includes(name),
-                      ),
-                    ).length;
-                    return !applied[key] || validate(alt) ? null : (
-                      <button key={key} onClick={() => relax(alt)}>
-                        {name} +{inc}（排除 {rejected}）
-                      </button>
-                    );
-                  })}
-                </div>
-                {preview && (
-                  <>
-                    <p>
-                      預覽符合 {alternatives.length} 處 ·{" "}
-                      {alternatives
-                        .slice(0, 3)
-                        .map((r) => r.p.name)
-                        .join("、")}
-                    </p>
-                    <button
-                      onClick={() => {
-                        set(preview);
-                        apply(preview);
-                        relax(null);
-                        changeTab("符合");
-                        select(alternatives[0]?.p.id ?? "");
-                        say("已套用放寬條件");
-                      }}
-                    >
-                      同意並套用
-                    </button>
-                  </>
-                )}
-              </details>
+              {comparable && (
+                <button
+                  onClick={() =>
+                    document
+                      .querySelector<HTMLElement>(".recDiff select")
+                      ?.focus()
+                  }
+                >
+                  比較方案與排名
+                </button>
+              )}
             </>
           ) : (
             <p>符合、待確認與不符合會分開列出，點選可查看計分與排除原因。</p>
           )}
         </section>
       </div>
+      {comparable && (
+        <SelectionDiff
+          base={baseline}
+          alt={alternative}
+          focus={current.p.id}
+          pick={pick}
+          preview={show}
+          label={title}
+          apply={() => {
+            if (preview) {
+              track([...changes, applied]);
+              exchange(preview);
+              say("已套用 " + title);
+            }
+          }}
+          restore={rollback}
+          depth={changes.length}
+        />
+      )}
     </section>
   );
 }

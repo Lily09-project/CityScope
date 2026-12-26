@@ -1,4 +1,4 @@
-"""Produce six independent public aggregates. Run from CityScope after preparing .local/raw."""
+"""Produce 22 independent public aggregates. Run from CityScope after preparing .local/raw."""
 import csv
 import hashlib
 import io
@@ -20,7 +20,8 @@ from scripts.market import period, price, summarize
 
 RAW = Path(".local/raw")
 PUBLIC = Path("public/trends")
-CITIES = "afhbde"
+CORE = "afhbde"
+CITIES = CORE + "cgijkmnopqtuvwxz"
 PROJECT = Transformer.from_crs(4326,3826,always_xy=True).transform
 
 
@@ -42,7 +43,7 @@ def boundaries():
             if key in CITIES:
                 geom=transform(PROJECT,shape(row.shape.__geo_interface__)).buffer(0)
                 regions[key][r.TOWNNAME]=(r.TOWNCODE,r.COUNTYNAME,geom)
-        if [len(regions[k]) for k in CITIES] != [12,29,13,29,37,38]:
+        if [len(regions[k]) for k in CITIES] != [12,29,13,29,37,38,7,12,2,13,18,13,26,3,20,18,33,13,16,6,6,4]:
             raise ValueError("Boundary change requires review")
         return stem,regions
 
@@ -52,7 +53,7 @@ def geometry(areas):
     tree=STRtree(polys)
     # Include exact boundaries and interior points for every district.
     for g in polys:
-        for pt in [g.representative_point(),g.boundary.interpolate(0),g.centroid]:
+        for pt in [g.representative_point(),g.boundary.interpolate(0),g.centroid,*(g.boundary.interpolate(t, normalized=True) for t in (.25,.75))]:
             if sorted(tree.query(pt,predicate='intersects')) != [i for i,p in enumerate(polys) if p.intersects(pt)]:
                 raise ValueError("Spatial index mismatch")
     left,bottom,right,top=unary_union(polys).bounds
@@ -84,7 +85,7 @@ def education(areas,years):
                     if city+name in address:
                         result[name,year].add(row['代碼'])
                         break
-    if any(sum(len(result[name,y]) for name in areas)<10 for y in years):
+    if any(sum(len(result[name,y]) for name in areas)<min(10,len(areas)) for y in years):
         raise ValueError("Incomplete school coverage")
     return {n:[len(result[n,y]) or None for y in years] for n in areas}
 
@@ -124,6 +125,10 @@ def records(key,kind,batches):
     latest={}
     for batch in batches:
         current={}
+        if kind=="c" and key in "wxz":
+            with ZipFile(RAW/batch) as archive:
+                if f"{key}_lvr_land_c.csv" not in archive.namelist():
+                    continue
         with ZipFile(RAW/batch) as z, z.open(f'{key}_lvr_land_{kind}.csv') as raw:
             reader=csv.DictReader(io.TextIOWrapper(raw,encoding="utf-8-sig",newline=''))
             next(reader)
@@ -155,7 +160,7 @@ def aggregate(key,batches,areas):
         if stats:
             result[name].append([category,bucket,index,*stats])
     for kind in (True,False):
-        if {i for (_,_,age,i) in groups if (age=='全屋齡')==kind} != set(range(12)):
+        if key in CORE and {i for (_,_,age,i) in groups if (age=='全屋齡')==kind} != set(range(12)):
             raise ValueError("Missing housing coverage "+key)
     return result
 
@@ -187,6 +192,11 @@ def encode(obj):
     return json.dumps(obj,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()
 
 
+def has_rent(key,q):
+    with ZipFile(RAW/q) as z:
+        return f"{key}_lvr_land_c.csv" in z.namelist()
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--end",default="115S3")
@@ -211,7 +221,11 @@ def main():
         data=encode(dict(city=city,view=view,zones=zones))
         digest=hashlib.sha256(data).hexdigest()
         (PUBLIC/f"{key}-{digest[:16]}.json").write_bytes(data)
-        manifest['cities'][key]=dict(city=city,sha256=digest,zones=len(zones))
+        manifest['cities'][key]=dict(city=city,sha256=digest,zones=len(zones),
+            schools=sum(bool(a['schools'][-1]) for a in zones),
+            samples=sum(bool(a['rows']) for a in zones),
+            prices=sum(any(len(r)==7 for r in a['rows']) for a in zones),
+            missingRent=[q for q in batches if not has_rent(key,q)])
         print(city,len(zones),sum(len(a["rows"]) for a in zones),len(data),flush=True)
     tmp=PUBLIC/"index.tmp"
     tmp.write_bytes(encode(manifest))

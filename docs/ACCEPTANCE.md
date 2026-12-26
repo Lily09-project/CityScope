@@ -1,5 +1,9 @@
 # CityScope｜測試與發布
 
+## 統一計畫驗收
+
+78 項 Node、24 項 Python、Chrome 10 組通過。Edge、Firefox 通過選址、趨勢與通勤。20 筆步行、400 筆捷運、走廊 1,080 筆時段與方向已比對，六筆步行差異見 [路線紀錄](ROUTES131.md)。[既有自然排程](https://github.com/Lily09-project/CityScope/actions/runs/51883568325) 沿用 12 月 22 日公園快照，其他來源更新至 fecd13279fe5baff。未證實 GitHub 可直抓公園，沒有本機排程。真機、實搭、讀屏、瀏覽器模型與本次新排程待驗。
+
 ## v1.6.0 本機驗收
 
 Node 46 項與 Python 23 項。Chrome 驗證選址、趨勢、車位、音量、居住、通勤、區域、空間、評分及基本操作。路線差異見 [路段追查](ROUTES131.md)。

@@ -55,6 +55,11 @@ try {
     ["臺中市", 29],
     ["臺南市", 37],
     ["高雄市", 38],
+    ...Object.values(
+      JSON.parse(await readFile("public/trends/index.json", "utf8")).cities,
+    )
+      .slice(6)
+      .map((v) => [v.city, v.zones]),
     ["臺北市", 12],
   ]) {
     await click(city);
@@ -95,7 +100,7 @@ try {
   await locate(".tr-stats").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Six cities, 158 districts, 9 widths, 4-way CSV, mismatched shard and retry passed",
+    "22 cities, 368 districts, 9 widths, 4-way CSV, mismatched shard and retry passed",
     browser.version(),
   );
 } finally {

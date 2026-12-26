@@ -43,7 +43,7 @@ test("manifest requires consecutive archive batches, known cities and a pinned r
   assert.throws(() => checkManifest({ ...index, cities: {} }));
   assert.throws(() => checkManifest({ ...index, schoolYears: [114, 116] }));
 });
-test("all six files verify independently, isolate 158 unique districts and contain no raw contacts", async () => {
+test("all 22 files verify independently, isolate 368 unique districts and contain no raw contacts", async () => {
   const ids = new Set<string>();
   for (const [id, item] of Object.entries(index.cities)) {
     const data = readFileSync(
@@ -59,7 +59,8 @@ test("all six files verify independently, isolate 158 unique districts and conta
       assert(!ids.has(z.code));
       ids.add(z.code);
       assert.match(z.path, /^M[\d., MZ-]+Z$/);
-      assert(z.schools.some((n) => n !== null && n > 0));
+      assert(z.schools.every((n) => n === null || n > 0));
+      if ("afhbde".includes(id)) assert(z.schools.some(Boolean));
       assert(
         z.rows.every(
           (r) => r[3] >= 10 && (r[3] < 30 ? r.length === 4 : r.length === 7),
@@ -69,5 +70,5 @@ test("all six files verify independently, isolate 158 unique districts and conta
     bytes[4] ^= 1;
     await assert.rejects(checkCity(bytes.buffer, index, id));
   }
-  assert.equal(ids.size, 158);
+  assert.equal(ids.size, 368);
 });

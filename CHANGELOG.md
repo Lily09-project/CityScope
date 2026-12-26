@@ -1,5 +1,9 @@
 # CityScope 更新紀錄
 
+## 1.7.0
+
+選址可預覽通勤延長五分鐘的差異並復原。趨勢擴至 22 縣市，分開標示缺檔、件數與可比季度。雙北新增捷運走廊核對，公園更新顯示回退原因。
+
 ## 1.6.0
 
 在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較六都行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。 本次依確認範圍合併發行。v1.3.1 僅有候選分支，v1.4 與 v1.5 的階段成果併入 v1.6.0。

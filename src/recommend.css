@@ -175,3 +175,48 @@
     display: none !important;
   }
 }
+
+.recDiff {
+  margin-top: 14px;
+}
+.recDiff form {
+  align-items: end;
+  gap: 12px;
+}
+.recDiff form label {
+  margin: 0;
+  max-width: 100%;
+}
+.recChanges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+.recChanges details {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.recTable {
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.recTable table {
+  width: 100%;
+  font-size: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.recTable :is(th, td) {
+  text-align: right;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.recTable th:first-child {
+  text-align: left;
+}
+.recDiff summary {
+  margin-bottom: 10px;
+}
+.recList button strong {
+  flex-shrink: 1;
+}

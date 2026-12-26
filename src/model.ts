@@ -16,6 +16,7 @@ export type Data = {
   revision?: string;
   retained?: string[];
   parkCheck?: {
+    reason?: "format" | "coverage" | "quality" | "network" | "timeout" | "429";
     source: string;
     checked: string;
     state: "reuse" | "fallback" | "loaded";

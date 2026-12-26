@@ -1005,7 +1005,7 @@ function boot(data: Data) {
               <ArrowLeft />
               返回地圖
             </a>
-            <h1>{page === 7 ? "六都趨勢" : tabs[page]}</h1>
+            <h1>{page === 7 ? "全臺趨勢" : tabs[page]}</h1>
             {page === 1 && (
               <>
                 <p>

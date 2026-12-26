@@ -198,17 +198,21 @@ def layers(datasets,boundary):
     return places, stats, grid
 
 
-def fetch(key, url, offline):
+def fetch(key, url, offline, failures=None):
     if key != "parks" or offline:
         return download(key, url, offline)
     for attempt in range(2):
         try:
             return download(key, url, False)
         except ValueError:
+            if failures is not None:
+                failures.append("format")
             print("Invalid park response, keeping verified layer")
             return None
         except requests.RequestException as error:
             status = error.response.status_code if error.response is not None else None
+            if failures is not None:
+                failures.append("429" if status==429 else "timeout" if isinstance(error,requests.Timeout) else "network")
             if status and status < 500 and status not in (408, 429):
                 break
             if not attempt:
@@ -301,11 +305,19 @@ def main():
         del urls["parks"]
     for period in periods:
         urls[period]="https://plvr.land.moi.gov.tw/DownloadSeason?season="+period+"&type=zip&fileName=lvr_landCSV.zip"
+    failures=[]
     with ThreadPoolExecutor(4) as pool:
-        raw=dict(zip(urls,pool.map(lambda key:fetch(key,urls[key],args.offline),urls)))
+        raw=dict(zip(urls,pool.map(lambda key:fetch(key,urls[key],args.offline,failures),urls)))
     if not reuse and raw["parks"] is None:
         del raw["parks"]
-    snapshot=build(raw,periods)
+    try:
+        snapshot=build(raw,periods)
+    except ValueError as exc:
+        if str(exc)!="Invalid coverage: parks" or not previous or args.offline:
+            raise
+        failures.append("coverage")
+        del raw["parks"]
+        snapshot=build(raw,periods)
     if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
         raise ValueError("Incomplete housing coverage")
     counts = {k:v[0] for k,v in snapshot["stats"].items()}
@@ -315,6 +327,7 @@ def main():
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
     if "parks" in raw and previous and not args.offline:
         if newest_layer(previous,snapshot,datetime.now(TAIPEI)) is previous:
+            failures.append("quality")
             print("Rejected anomalous or non-newer park data")
             del raw["parks"]
     if "parks" not in raw:
@@ -328,6 +341,8 @@ def main():
         source=origin if "parks" not in raw else ("offline" if args.offline else "API"),
         checked=datetime.now(TAIPEI).isoformat(timespec="minutes"),
         state="reuse" if reuse else "fallback" if "retained" in snapshot else "loaded")
+    if "retained" in snapshot and failures:
+        snapshot["parkCheck"]["reason"]=failures[-1]
     print("Park layer", "verified cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
     snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
     snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]

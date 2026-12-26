@@ -1,3 +1,4 @@
+import { Corridor } from "./Corridor.tsx";
 import { Costs } from "./Costs.tsx";
 import { useEffect, useState, useMemo } from "react";
 import { loadWalk, type Walk, type WalkCell } from "./walk.ts";
@@ -604,6 +605,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
           只分享公開試辦車站、出發時窗、運具及版本。私人位置、用途、趟數、限制與排名不匯出。重開後套用預設條件。
         </small>
       </section>
+      <Corridor walk={g.version} />
       <details>
         <summary>涵蓋範圍、來源與限制</summary>
         <p>

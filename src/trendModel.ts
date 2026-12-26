@@ -14,7 +14,18 @@ export type Manifest = {
   boundary: string;
   batches: string[];
   schoolYears: number[];
-  cities: Record<string, { city: string; sha256: string; zones: number }>;
+  cities: Record<
+    string,
+    {
+      city: string;
+      sha256: string;
+      zones: number;
+      schools: number;
+      samples: number;
+      prices: number;
+      missingRent: string[];
+    }
+  >;
 };
 export const lease = ["整棟(戶)出租", "獨立套房", "分租套房", "分租雅房"];
 export const purchase = ["住宅大樓", "公寓", "華廈", "透天厝"];
@@ -43,10 +54,10 @@ export function checkManifest(manifest: Manifest) {
   const { cities, batches, schoolYears } = manifest;
   if (
     manifest.schema !== 1 ||
-    !["a", "f", "h", "b", "d", "e"].every(
+    ![..."afhbdecgijkmnopqtuvwxz"].every(
       (key) => cities[key] && /^[0-9a-f]{64}$/.test(cities[key].sha256),
     ) ||
-    Object.keys(cities).length !== 6 ||
+    Object.keys(cities).length !== 22 ||
     batches.length !== 12 ||
     !batches.every(
       (q, i) =>
@@ -75,6 +86,10 @@ export async function checkCity(
   if (
     city.city !== record.city ||
     city.zones.length !== record.zones ||
+    city.zones.filter((z) => z.rows.length).length !== record.samples ||
+    city.zones.filter((z) => z.rows.some((r) => r.length === 7)).length !==
+      record.prices ||
+    city.zones.filter((z) => z.schools.at(-1)).length !== record.schools ||
     !city.zones.every(
       (z) =>
         z.schools.length === manifest.schoolYears.length &&

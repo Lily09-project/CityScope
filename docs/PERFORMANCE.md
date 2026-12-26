@@ -1,5 +1,9 @@
 # CityScope 效能與測試範圍
 
+## 統一計畫量測
+
+本機 Chrome 159，node scripts/recommend.mjs 初驗 100 格 163 ms、1,000 格 261.7 ms，連續變更 50 次。另用 node scripts/selection-benchmark.mjs 做三輪冷暖對照，每輪各 20 次，以下取三輪中位，單位 ms。暖機 100 格 P50／P95 從 119／126 降至 88／117，1,000 格從 652／656 降至 277／293。新版冷啟動 113／129、302／317，取消 P95 為 95。最大 JS 409.25 kB。
+
 ## v1.6.0
 
 首輪本機 Chrome 159 選址 100 格約 168 ms，單次觀察不代表 P95。最大建置 JS 區塊約 409 kB。六都資料依城市分片，首次載入只取一市。請以 scripts/recommend.mjs 和 scripts/trends.mjs 複測。

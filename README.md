@@ -6,9 +6,13 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.6.0**　在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較六都行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。
+> **v1.7.0**　選址可預覽通勤延長五分鐘的差異並復原。趨勢擴至 22 縣市，分開標示缺檔、件數與可比季度。雙北新增捷運走廊核對，公園更新顯示回退原因。
 >
-> [選址與助理](docs/ASSISTANT.md) · [六都趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
+> [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
+
+> **原有功能**　在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較各縣市行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。
+>
+> [選址與助理](docs/ASSISTANT.md) · [全臺趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
 
 | 桌機 · 大安森林公園周邊 | 手機 · 點選位置與查看設施 |
 | --- | --- |

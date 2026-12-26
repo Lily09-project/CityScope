@@ -256,3 +256,80 @@ export function modelChoice(raw: string) {
     throw Error("模型格式不符");
   return value.template as string;
 }
+
+type Intent =
+  | { type: "undo" }
+  | { type: "ask"; message: string }
+  | { type: "preview"; next: Needs; label: string };
+// A relative request must never fall through to the absolute-limit parser.
+export function scenarioIntent(raw: string, n: Needs): Intent | null {
+  const text = raw
+    .normalize("NFKC")
+    .replace(/(?<=\d),(?=\d{3})|[\s,。?！!]/g, "")
+    .replace(/其他不變|其餘不變|其他條件不變/g, "");
+  if (
+    /^(?:請|幫我|再)?(?:復原|還原|撤銷|撤回|取消預覽|回到上一步)(?:上一步|上次|上次變更|方案|預覽|調整)?$/.test(
+      text,
+    )
+  )
+    return { type: "undo" };
+  if (
+    !/放寬|增加|減少|縮短|縮減|多給|(?:多|少|加|減|\+)[\d一二兩三四五六七八九十百千萬]|撤銷|復原|預覽|還原/.test(
+      text,
+    )
+  )
+    return null;
+  const ask: Intent = {
+    type: "ask",
+    message:
+      "請指定一項已設定的上限和調整量，例如「通勤多 5 分鐘」。未修改條件。",
+  };
+  const m = text.match(
+    /^(?:請|如果|預覽|想看)?(?:只)?(通勤|單程|預算|月租|總支出|捷運|公園|圖書館)?(?:時間|距離|上限)?(?:只|再)?(放寬到|放寬至|增加|縮短|縮減|減少|放寬|多給|多|少|加|減|\+)([\d零一二兩三四五六七八九十百千萬]+)(分鐘|元|公尺)(?:會多哪些選擇|會多哪些|會怎樣|呢|可以嗎|看看|有哪些選擇)?$/,
+  );
+  if (!m) return ask;
+  const [, name, op, num, unit] = m;
+  const key =
+    unit === "分鐘"
+      ? "minutes"
+      : unit === "元"
+        ? "budget"
+        : name === "捷運"
+          ? "metro"
+          : name === "公園"
+            ? "park"
+            : name === "圖書館"
+              ? "library"
+              : null;
+  if (
+    !key ||
+    !n[key] ||
+    (name &&
+      !(
+        key === "minutes"
+          ? ["通勤", "單程"]
+          : key === "budget"
+            ? ["預算", n.cost]
+            : ["捷運", "圖書館", "公園"]
+      ).includes(name))
+  )
+    return ask;
+  const amount = numberOf(num);
+  const value = /到|至/.test(op)
+    ? amount
+    : n[key] + (/少|短|縮|減/.test(op) ? -amount : amount);
+  const next = { ...n, [key]: value };
+  if (!amount || value === n[key] || value <= 0 || validate(next)) return ask;
+  return {
+    type: "preview",
+    next,
+    label:
+      (name || (key === "minutes" ? "通勤" : "預算")) +
+      " " +
+      n[key] +
+      " → " +
+      value +
+      " " +
+      unit,
+  };
+}
