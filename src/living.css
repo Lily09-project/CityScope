@@ -95,6 +95,61 @@
 .living p {
   color: var(--muted);
 }
+.costCompare {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 17px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.dark .costCompare {
+  background: #13263b;
+}
+.costCompare :is(h4, p) {
+  margin: 0;
+}
+.costCompare > p:not([class]) {
+  color: inherit;
+}
+.costLead {
+  margin: 0;
+  padding-left: 20px;
+}
+.costTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.costTable :is(th, td) {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  background: none;
+}
+.costTable th:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+.costTable th small {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.costTable tr:nth-child(5) > * {
+  font-weight: 700;
+}
+.costs .costTry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: inherit;
+}
+.costs input[type="range"] {
+  padding: 0;
+  border: 0;
+}
 @media print {
   .living,
   .costs {

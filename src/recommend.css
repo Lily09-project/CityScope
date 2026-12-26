@@ -157,6 +157,10 @@
   }
 }
 @media (max-width: 700px) {
+  .study :is(th, td) {
+    padding: 6px 4px;
+    font-size: 13px;
+  }
   .recColumns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -213,6 +217,35 @@
 }
 .recTable th:first-child {
   text-align: left;
+}
+.study table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.study :is(th, td) {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  background: none;
+}
+.study tbody th button {
+  width: 100%;
+}
+.rec .study input[type="range"] {
+  padding: 0;
+  border: 0;
+}
+.study thead th {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  vertical-align: bottom;
+}
+.rec .studyTry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 .recDiff summary {
   margin-bottom: 10px;

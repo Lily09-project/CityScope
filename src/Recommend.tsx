@@ -15,7 +15,14 @@ import {
   type Status,
 } from "./recommendation.ts";
 import { SelectionDiff } from "./SelectionDiff.tsx";
-import { snapshot, scopeKey, type Snapshot } from "./selection.ts";
+import { ConditionStudy } from "./ConditionStudy.tsx";
+import {
+  adjust,
+  limits,
+  snapshot,
+  scopeKey,
+  type Snapshot,
+} from "./selection.ts";
 import {
   scenarioIntent,
   parseRequest,
@@ -1035,6 +1042,20 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           }}
           restore={rollback}
           depth={changes.length}
+        />
+      )}
+      {comparable && (
+        <ConditionStudy
+          base={baseline}
+          preview={(key, value) => {
+            show(
+              adjust(applied, key, value),
+              limits[key] + " " + (applied[key] || "不限") + " → " + value,
+            );
+            document
+              .querySelector(".recDiff")
+              ?.scrollIntoView({ block: "start" });
+          }}
         />
       )}
     </section>
