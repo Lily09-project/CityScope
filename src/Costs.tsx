@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { amount, cost, example, type Home, type Ride } from "./budget.ts";
+import { CostCompare } from "./CostCompare.tsx";
 import "./living.css";
 const money = (n: number) => n.toLocaleString("zh-TW");
 const duration = (s: number) =>
@@ -9,6 +10,48 @@ const duration = (s: number) =>
   " 分 " +
   (s % 60) +
   " 秒";
+// Times are kept in seconds and typed in minutes.
+const toMinutes = (seconds: string) => {
+  const n = amount(seconds, 86400);
+  return n === null ? seconds.replace(/^!/, "") : String(+(n / 60).toFixed(2));
+};
+const toSeconds = (text: string) => {
+  const n = amount(text, 1440);
+  return text === ""
+    ? ""
+    : n === null
+      ? "!" + text
+      : String(Math.round(n * 60));
+};
+function Minutes({
+  label,
+  seconds,
+  change,
+}: {
+  label: string;
+  seconds: string;
+  change: (s: string) => void;
+}) {
+  const [text, write] = useState("");
+  const wrong = seconds !== "" && amount(seconds, 86400) === null;
+  return (
+    <label>
+      {label}
+      <input
+        autoComplete="off"
+        inputMode="decimal"
+        value={toSeconds(text) === seconds ? text : toMinutes(seconds)}
+        onChange={(e) => {
+          write(e.target.value);
+          change(toSeconds(e.target.value));
+        }}
+        placeholder="未提供"
+        aria-invalid={wrong}
+      />
+      {wrong && <small>請輸入 0～1440 的數字</small>}
+    </label>
+  );
+}
 export function Costs({
   names,
   initial,
@@ -163,19 +206,18 @@ export function Costs({
                         (frequency) => change({ frequency }),
                         paired ? 31 : 366,
                       )}
-                      {field(
-                        "去程秒數",
-                        r.seconds,
-                        (seconds) => change({ seconds }),
-                        86400,
+                      <Minutes
+                        label="去程分鐘"
+                        seconds={r.seconds}
+                        change={(seconds) => change({ seconds })}
+                      />
+                      {paired && (
+                        <Minutes
+                          label="回程分鐘"
+                          seconds={r.returnSeconds}
+                          change={(returnSeconds) => change({ returnSeconds })}
+                        />
                       )}
-                      {paired &&
-                        field(
-                          "回程秒數",
-                          r.returnSeconds,
-                          (returnSeconds) => change({ returnSeconds }),
-                          86400,
-                        )}
                       {!r.pass &&
                         field("去程票價", r.out, (out) => change({ out }))}
                       {paired &&
@@ -190,6 +232,29 @@ export function Costs({
                       />{" "}
                       月票已全額涵蓋
                     </label>
+                    {i === 0 && homes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          set(
+                            homes.map((v) => ({
+                              ...v,
+                              rides: v.rides.map((x, k) =>
+                                k === j
+                                  ? {
+                                      ...x,
+                                      unit: r.unit,
+                                      frequency: r.frequency,
+                                    }
+                                  : x,
+                              ),
+                            })),
+                          )
+                        }
+                      >
+                        次數套用到其他地點
+                      </button>
+                    )}
                     {r.uncertain && (
                       <small>路線缺資料或僅有估時，請另行核對。</small>
                     )}
@@ -200,6 +265,11 @@ export function Costs({
           );
         })}
       </div>
+      <CostCompare
+        homes={homes}
+        names={homes.map((_, i) => (demo ? "試算範例" : names[i]))}
+        targets={demo ? ["通勤"] : targets}
+      />
     </section>
   );
 }

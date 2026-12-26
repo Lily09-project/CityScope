@@ -1,0 +1,83 @@
+:root {
+  --place0: #1463cf;
+  --place1: #d96a34;
+  --place2: #8964ce;
+  --place3: #068c78;
+}
+html.dark {
+  --place0: #5b9df0;
+  --place1: #d9743f;
+  --place2: #a07fe0;
+  --place3: #2f9c8a;
+}
+.mini {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0;
+}
+.miniY {
+  position: relative;
+  min-width: 52px;
+}
+.miniY span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+.miniPlot {
+  position: relative;
+  height: 150px;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.mini .miniPlot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.miniPlot :is(path, polyline) {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.miniPlot polyline {
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.miniGrid {
+  stroke: var(--line);
+}
+.miniNow {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+.miniAt {
+  stroke: var(--muted);
+  opacity: 0.6;
+}
+.miniPlot i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.miniX {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+}
+.miniKey {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+  margin-right: 5px;
+}

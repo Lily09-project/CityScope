@@ -1,5 +1,15 @@
 # CityScope｜測試與發布
 
+## 多地點成本比較與條件敏感度
+
+2026-12-26 Windows、Chrome。105 項 Node 測試與原有瀏覽器操作通過。
+
+- [成本測試](../tests/costCompare.test.ts) 以手算核對範例，並以 300 組隨機地點逐一代入通勤次數與時間價值，確認列出的最划算地點在每個試算值都成立。
+- [條件測試](../tests/sensitivity.test.ts) 對四種條件組合逐一代入每個門檻及其前後一格，處數、首選與實際重新篩選的結果相同。
+- [居住檢查](../scripts/living.mjs) 從選址頁帶入四處，核對畫面數字與公式相同。[選址檢查](../scripts/recommend.mjs) 把敏感度的處數與「方案比較」的預覽逐項核對。寬度 320 至 1440 頁面無橫向捲動，四處並排的明細表在手機上於表格內捲動。
+
+畫面見 [成本 1440](screenshots/costs-1440.png)、[成本 375](screenshots/costs-375.png)、[條件 1440](screenshots/conditions-1440.png)、[條件 375](screenshots/conditions-375.png)。實體手機尚未測試。
+
 ## 搜尋說法、載入與手機版
 
 2026-12-26 Windows、Chrome。92 項 Node 測試與 16 組瀏覽器操作通過。

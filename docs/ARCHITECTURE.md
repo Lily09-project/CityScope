@@ -18,4 +18,4 @@ Commute.tsx 按路由載入，walk.ts 驗證本機路網，transit.ts 依班表�
 
 ## v1.3.0
 
-新增獨立的 Living 路由，分別載入設施、名錄、公園面與行情，與 Commute 共用 Costs 元件及 budget 純函式。 [細節與驗收範圍](LIVING.md)
+新增獨立的 Living 路由，分別載入設施、名錄、公園面與行情，與 Commute 共用 Costs 元件及 budget 純函式。costCompare.ts 由同一個 cost 函式試算各地並排、通勤次數與時間價值，sensitivity.ts 由同一個 rank 函式試算選址上限，MiniChart 供兩者繪圖。 [細節與驗收範圍](LIVING.md)

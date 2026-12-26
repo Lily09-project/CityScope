@@ -18,7 +18,92 @@ const browser =
           process.env.BROWSER_CHANNEL ||
           (process.platform === "win32" ? "chrome" : undefined),
       });
+// Every figure in the condition study must agree with the scenario preview.
+async function conditions() {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+  p.setDefaultTimeout(25000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.goto(base + "#/recommend");
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  await click("填入範例");
+  await click("解析條件");
+  await click("套用到表單");
+  await p.getByText("設施直線距離上限（公尺）").click();
+  await p.getByLabel("公園（最多 1,200）").fill("250");
+  await click("確認選址");
+  await p.locator(".study").waitFor();
+  const list = p.locator(".recColumns .recList button");
+  const study = p.locator(".study");
+  const fits = async () =>
+    Number((await study.innerText()).match(/目前 (\d+) 處符合/)[1]);
+  const before = await fits();
+  assert.equal(
+    before,
+    Number(
+      (await p.getByRole("button", { name: /^符合 \d+/ }).innerText()).match(
+        /\d+/,
+      )[0],
+    ),
+  );
+  const lines = await study
+    .locator("tbody tr")
+    .evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.innerText)));
+  assert.deepEqual(
+    lines.map((l) => l[0].trim()),
+    ["通勤時間", "離捷運", "離公園", "離圖書館", "預算"],
+  );
+  assert.equal(lines[4][1], "尚未填報價");
+  const [, limit, blocked, wider, keeps] = lines[0];
+  assert.equal(limit, "40 分");
+  const slide = p.getByLabel("試試通勤時間上限");
+  const tried = async (goal, key) => {
+    for (let i = 0; i < 300; i++) {
+      if ((await slide.getAttribute("aria-valuetext")) === goal) break;
+      await slide.press(key);
+    }
+    assert.equal(await slide.getAttribute("aria-valuetext"), goal);
+    const read = await study.locator(".studyTry").innerText();
+    await click("在 04 預覽這個上限");
+    const seen = (await p.locator(".recDiff").innerText()).match(
+      /符合\s*(\d+)\s*→\s*(\d+)/,
+    );
+    assert.deepEqual(
+      [Number(seen[1]), Number(seen[2])],
+      [before, Number(read.match(/(\d+) 處符合/)[1])],
+    );
+    await click("取消預覽");
+    return Number(seen[2]);
+  };
+  assert((await tried(wider, "ArrowRight")) > before);
+  assert(Number(blocked.match(/\d+/)[0]) > 0);
+  const top = (await list.first().innerText()).split("\n")[0];
+  assert((await tried(keeps, "ArrowLeft")) > 0);
+  await slide.press("ArrowLeft");
+  assert.match(await study.locator(".studyTry").innerText(), /與目前不同|0 處/);
+  assert(top.length > 0);
+  await study.getByRole("button", { name: "離公園" }).click();
+  await p.getByLabel("試試離公園上限").press("Home");
+  assert.match(await study.locator(".studyTry").innerText(), /公尺\s*1 處符合/);
+  for (const width of [1440, 768, 375, 320]) {
+    await p.setViewportSize({ width, height: 960 });
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      "condition study overflow " + width,
+    );
+    if (process.env.CAPTURE && [1440, 375].includes(width))
+      await study.screenshot({
+        path: process.env.CAPTURE + "/conditions-" + width + ".png",
+      });
+  }
+  assert.deepEqual(errors, []);
+  await p.close();
+  console.log("condition study passed");
+}
 try {
+  await conditions();
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   p.setDefaultTimeout(25000);
   const requests = [],

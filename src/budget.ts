@@ -22,7 +22,7 @@ export function cost(h: Home) {
   const home = amount(h.housing),
     fixed = amount(h.fixed),
     ticket = amount(h.ticket);
-  let cash = (home ?? 0) + (fixed ?? 0) + (ticket ?? 0),
+  let fares = 0,
     seconds = 0;
   let incomplete = home === null || fixed === null || ticket === null,
     timeMissing = false,
@@ -42,7 +42,7 @@ export function cost(h: Home) {
       if (!ticket) incomplete = true;
     } else {
       if (out === null || back === null) incomplete = true;
-      cash += trips * ((out ?? 0) + (back ?? 0));
+      fares += trips * ((out ?? 0) + (back ?? 0));
     }
     const a = amount(r.seconds, 86400),
       b = r.unit === "monthly" ? amount(r.returnSeconds, 86400) : 0;
@@ -50,7 +50,8 @@ export function cost(h: Home) {
     seconds += trips * ((a ?? 0) + (b ?? 0));
   }
   return {
-    cash: Math.round(cash),
+    fares,
+    cash: Math.round((home ?? 0) + (fixed ?? 0) + (ticket ?? 0) + fares),
     seconds: Math.round(seconds),
     incomplete,
     timeMissing,

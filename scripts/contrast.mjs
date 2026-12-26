@@ -27,6 +27,8 @@ const routes = [
   "living",
   "recommend",
   "trends",
+  "living+costs",
+  "recommend+result",
 ];
 const problems = new Map();
 async function scan(page, label) {
@@ -66,9 +68,18 @@ async function check(route, colorScheme, width) {
     const page = await context.newPage();
     // Street tiles are not needed to judge the interface colours.
     await page.route(/tile\.openstreetmap\.org/, (r) => r.abort());
-    await page.goto(url + "#/" + route);
+    const [path, state] = route.split("+");
+    await page.goto(url + "#/" + path);
     await page.waitForSelector("#theme");
     await page.waitForLoadState("networkidle");
+    if (state) {
+      await page
+        .getByRole("button", {
+          name: state === "costs" ? "載入雙地範例" : "確認選址",
+        })
+        .click();
+      await page.locator(state === "costs" ? ".costTry" : ".study").waitFor();
+    }
     await page.addStyleTag({ content: "*{transition:none!important}" });
     await page.evaluate(() =>
       document.querySelectorAll("details").forEach((d) => (d.open = true)),
