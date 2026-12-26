@@ -8,11 +8,15 @@ import {
   change,
   checkCity,
   checkManifest,
+  checkQuality,
+  registered,
+  type Quality,
   type Manifest,
   type Zone,
   type City,
   type TrendRow,
 } from "./trendModel.ts";
+import TrendQuality from "./TrendQuality.tsx";
 import "./trends.css";
 
 type Picked = { city: string; zone: Zone };
@@ -63,11 +67,14 @@ function Plot({
   start,
   end,
   periods,
+  early,
 }: {
   history: History[];
   start: number;
   end: number;
   periods: string[];
+  /** Quarters where many trades are still to be registered. */
+  early: boolean[];
 }) {
   const data = history
     .flatMap((h) => h.values.slice(start, end + 1))
@@ -78,6 +85,7 @@ function Plot({
         這段期間沒有可公開的中位數。可改選整戶租賃、其他區域或較長期間。
       </p>
     );
+  const step = end - start > 12 ? 4 : 3;
   const max = Math.max(...data.map((r) => r![6]!)) * 1.08;
   const x = (i: number) =>
     start === end ? 350 : 80 + ((i - start) * 550) / (end - start);
@@ -129,9 +137,17 @@ function Plot({
                     />
                   </>
                 )}
-                <circle cx={x(i)} cy={y(r[5])} r="5" fill="currentColor">
+                <circle
+                  cx={x(i)}
+                  cy={y(r[5])}
+                  r="5"
+                  fill={early[i] ? "var(--tr-box)" : "currentColor"}
+                  stroke="currentColor"
+                  strokeWidth={early[i] ? 3 : 0}
+                >
                   <title>
                     {label} · {periods[i]} · {fmt(r[5])}
+                    {early[i] && " · 登錄未齊"}
                   </title>
                 </circle>
               </g>
@@ -145,7 +161,7 @@ function Plot({
           i <= end &&
           (i === start ||
             i === end ||
-            ((i - start) % 3 === 0 && end - i > 1)) && (
+            ((i - start) % step === 0 && end - i >= step - 1)) && (
             <text key={q} x={x(i)} y={254} textAnchor="middle">
               {q}
             </text>
@@ -161,10 +177,12 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     [name, setName] = useState("大安區"),
     [category, setCategory] = useState(lease[0]),
     [age, setAge] = useState(ages[1]),
+    [quality, setQuality] = useState<Quality>(),
     [pins, setPins] = useState<Picked[]>([]);
-  const [start, setStart] = useState(0),
-    [end, setEnd] = useState(11),
-    [failure, setFailure] = useState(false),
+  // Quarters picked by the reader. Until then the longest useful range is shown.
+  const [pickedStart, setStart] = useState(0),
+    [pickedEnd, setEnd] = useState(-1),
+    [failure, setFailure] = useState<"" | "network" | "version">(""),
     [retry, setRetry] = useState(0),
     [first, setFirst] = useState(0),
     [last, setLast] = useState(-1);
@@ -172,7 +190,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     const abort = new AbortController(),
       signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
     const load = async () => {
-      setFailure(false);
+      setFailure("");
       const get = async (file: string) => {
         const r = await fetch("./trends/" + file, {
           signal,
@@ -185,6 +203,12 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
         manifest || checkManifest(await (await get("index.json")).json());
       if (abort.signal.aborted) return;
       if (!manifest) setManifest(m);
+      if (!quality)
+        // The prices are still worth showing if only this file is missing.
+        void get("quality.json")
+          .then(async (r) => checkQuality(await r.arrayBuffer(), m))
+          .then((q) => !abort.signal.aborted && setQuality(q))
+          .catch(() => {});
       const city = await checkCity(
         await (
           await get(key + "-" + m.cities[key].sha256.slice(0, 16) + ".json")
@@ -197,12 +221,13 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
         setRegion(city);
       }
     };
-    load().catch(() => {
-      if (!abort.signal.aborted) setFailure(true);
+    load().catch((e: Error) => {
+      if (!abort.signal.aborted)
+        setFailure(/版本/.test(e.message) ? "version" : "network");
     });
     return () => abort.abort();
   }, [key, retry]);
-  const settled = !!region || failure;
+  const settled = !!region || !!failure;
   useEffect(() => {
     if (settled) onSettled?.();
   }, [settled]);
@@ -212,6 +237,16 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     rent = lease.includes(category),
     bucket = rent ? "全屋齡" : age,
     unit = rent ? "元／月" : "萬元／坪";
+  const newest = periods.length - 1,
+    low = rent ? (manifest?.rentFrom ?? 0) : 0;
+  // The newest quarter holds a fraction of its trades, so the one before it is the default.
+  const end = Math.max(low, pickedEnd < 0 ? newest - 1 : pickedEnd),
+    start = Math.min(end, Math.max(low, pickedStart));
+  const known = registered(quality, key, rent, end);
+  const early = periods.map((_, i) => {
+    const n = registered(quality, key, rent, i);
+    return n !== null && n < 0.8;
+  });
   const view: Picked[] =
     zone && region
       ? [
@@ -222,7 +257,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
   const history = view.map(({ zone, city }) => ({
     label: city + zone.name,
     zone,
-    values: series(zone, category, bucket),
+    values: series(zone, category, bucket, periods.length),
   }));
   const comparable = periods.flatMap((q, i) =>
     i >= start &&
@@ -353,8 +388,9 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     );
   }
   const medians =
-    region?.zones.flatMap((z) => series(z, category, bucket)[end]?.[5] ?? []) ??
-    [];
+    region?.zones.flatMap(
+      (z) => series(z, category, bucket, periods.length)[end]?.[5] ?? [],
+    ) ?? [];
   const max = Math.max(...medians, 1);
   return (
     <section className="tr-page">
@@ -394,7 +430,10 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
           無法確認資料版本或連線。
           <button
             onClick={() => {
+              // A page left open across an update cannot read the new files.
+              if (failure === "version" && retry) return location.reload();
               setManifest(undefined);
+              setQuality(undefined);
               setPins([]);
               setRetry(retry + 1);
             }}
@@ -431,7 +470,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
             <Select
               name="起季"
               value={periods[start]}
-              list={periods.slice(0, end + 1)}
+              list={periods.slice(low, end + 1)}
               set={(s) => setStart(periods.indexOf(s))}
             />
             <Select
@@ -441,6 +480,26 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
               set={(s) => setEnd(periods.indexOf(s))}
             />
           </div>
+          {end === newest ? (
+            <p className="tr-note" role="status">
+              {periods[newest]} 剛公布，多數交易還沒登錄。
+              {known !== null &&
+                region.city +
+                  "過去在這個階段，" +
+                  (rent ? "租賃" : "買賣") +
+                  "約只登錄最後件數的 " +
+                  Math.round(known * 100) +
+                  "%。"}
+              件數和中位數都還會變。
+            </p>
+          ) : (
+            pickedEnd < 0 && (
+              <p>
+                先顯示到 {periods[end]}。{periods[newest]}{" "}
+                剛公布，多數交易還沒登錄，可在迄季選擇查看。
+              </p>
+            )
+          )}
           <div className="tr-grid">
             <div className="tr-panel">
               <h2>
@@ -461,7 +520,9 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
                   .slice()
                   .sort((a, b) => Number(a === zone) - Number(b === zone))
                   .map((z) => {
-                    const value = series(z, category, bucket)[end]?.[5];
+                    const value = series(z, category, bucket, periods.length)[
+                      end
+                    ]?.[5];
                     return (
                       <path
                         key={z.code}
@@ -532,10 +593,13 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
                 start={start}
                 end={end}
                 periods={periods}
+                early={early}
               />
               <p>
-                陰影為 A 區中間 50% 的價格範圍。少於 10 筆不公開，10～29
-                筆僅列件數。缺季留白，不補零。
+                陰影為 A 區中間 50% 的價格範圍。
+                {early.slice(start, end + 1).some(Boolean) &&
+                  "空心點的季度登錄未齊。"}
+                少於 10 筆不公開，10～29 筆僅列件數。缺季留白，不補零。
               </p>
             </div>
           </div>
@@ -600,11 +664,23 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
             ))}
             {grid("逐季明細", title, table)}
           </section>
+          {quality ? (
+            <TrendQuality
+              manifest={manifest}
+              quality={quality}
+              id={key}
+              region={region}
+              rent={rent}
+              periods={periods}
+            />
+          ) : (
+            <p>登錄完整度與涵蓋率尚未載入。</p>
+          )}
           <section className="tr-panel">
             <h2>全臺資料範圍</h2>
             <p>
-              行情統計 {periods[0]} 至 {periods[11]} 任一季達門檻的區數，國小採{" "}
-              {schoolYears.at(-1)}{" "}
+              行情統計 {periods[0]} 至 {periods.at(-1)}{" "}
+              任一季達門檻的區數，國小採 {schoolYears.at(-1)}{" "}
               學年。缺少名錄紀錄時保留空值。設施、空品無共同歷史快照，通勤、費用及推薦僅限雙北試點。僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
             </p>
             {grid(
@@ -635,7 +711,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
               ]),
             )}
             <p>
-              交易季採民國年，最新季可能因登錄時間差低估件數。住宅限住家用且無備註，買賣排除無法拆價的車位，租賃限已申報之有效租期。名錄不能代表學區或可入學名額。
+              交易季採民國年。住宅限住家用且無備註，買賣排除無法拆價的車位，租賃限已申報之有效租期。名錄不能代表學區或可入學名額。
             </p>
             <p>
               <a href="https://plvr.land.moi.gov.tw/DownloadOpenData">

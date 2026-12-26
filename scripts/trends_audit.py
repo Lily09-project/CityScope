@@ -3,7 +3,7 @@ from collections import defaultdict
 import statistics
 import json
 
-from scripts.trends import PUBLIC, records
+from scripts.trends import PUBLIC, merge, batch_records, records
 
 
 def audit():
@@ -16,7 +16,7 @@ def audit():
             for record in records(key,kind,batches):
                 if record is not None:
                     name,category,age,season,price=record
-                    if season in batches:
+                    if season in batches[index['rentFrom'] if kind=='c' else 0:]:
                         values[name,category,age,batches.index(season)].append(price)
         checked=0
         for area in shard['zones']:
@@ -41,5 +41,31 @@ def audit():
         print(key,checked,"price groups verified",flush=True)
 
 
+def audit_lateness():
+    # Count every stage from scratch instead of carrying the records forward.
+    index=json.loads((PUBLIC/'index.json').read_bytes())
+    late=json.loads((PUBLIC/'quality.json').read_bytes())['late']
+    batches=index['batches']
+    for key,kind in (('a','c'),('u','a'),('i','a')):
+        meta=index['cities'][key]
+        zones={z['name'] for z in json.loads((PUBLIC/(key+'-'+meta['sha256'][:16]+'.json')).read_bytes())['zones']}
+        parts=[batch_records(key,kind,b) for b in batches]
+        stages=[]
+        for n in range(len(batches)):
+            stages.append([v[3] for v in merge(parts[:n+1]) if v and v[0] in zones])
+        first=index['rentFrom'] if kind=='c' else 0
+        shares=[[] for _ in range(4)]
+        for i in range(first,len(batches)-4):
+            final=stages[i+4].count(batches[i])
+            if final>=30:
+                for lag in range(4):
+                    shares[lag].append(min(1,stages[i+lag].count(batches[i])/final))
+        expected=[round(statistics.median(s),3) if len(s)>=4 else None for s in shares]
+        if expected!=late[kind][key]:
+            raise ValueError(f"Bad late share {key} {expected} {late[kind][key]}")
+        print(key,kind,expected,"late shares verified",flush=True)
+
+
 if __name__=='__main__':
+    audit_lateness()
     audit()
