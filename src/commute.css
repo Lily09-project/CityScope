@@ -155,10 +155,6 @@
   }
 }
 @media (max-width: 460px) {
-  header nav a {
-    font-size: 12px;
-    padding: 0;
-  }
   .journeys button,
   .journeys select {
     font-size: 13px;
@@ -166,11 +162,6 @@
   }
   .tripBar {
     gap: 5px;
-  }
-}
-@media (max-width: 350px) {
-  header nav a {
-    font-size: 11px;
   }
 }
 @media print {

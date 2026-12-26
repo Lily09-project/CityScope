@@ -49,7 +49,12 @@ export default function Report({
           })}
           <details>
             <summary>逐區涵蓋與缺漏</summary>
-            <div className="scroll">
+            <div
+              className="scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="逐區涵蓋與缺漏"
+            >
               <table>
                 <thead>
                   <tr>

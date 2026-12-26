@@ -1,12 +1,3 @@
-@media (max-width: 400px) {
-  header nav a {
-    font-size: 11px;
-    padding: 0;
-  }
-  header nav em {
-    display: none;
-  }
-}
 * {
   box-sizing: border-box;
 }
@@ -935,7 +926,7 @@ th:first-child {
     height: max(315px, 42dvh);
   }
   .split.sheet-mini .mapwrap {
-    height: max(315px, calc(100dvh - 200px));
+    height: max(315px, calc(100dvh - 204px));
   }
   .split.sheet-full .mapwrap {
     height: max(315px, 42dvh);
@@ -945,7 +936,7 @@ th:first-child {
     padding-top: 0;
     box-shadow: 0 -6px 18px #1232;
     overflow: auto;
-    height: max(230px, calc(58dvh - 140px));
+    height: max(230px, calc(58dvh - 144px));
     overscroll-behavior: contain;
   }
   .split.sheet-mini aside {
@@ -1061,14 +1052,50 @@ header nav a {
     font-size: 13px;
   }
 }
-@media (max-width: 500px) {
+/* Phones: one row that scrolls sideways, with full-size targets. */
+@media (max-width: 760px) {
+  header nav {
+    height: 44px;
+    margin-inline: -4.3%;
+    width: 108.6%;
+    padding-inline: 4%;
+    gap: 0;
+    justify-content: flex-start;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 14px calc(100% - 28px),
+      transparent
+    );
+  }
   header nav a {
-    padding: 0;
-    font-size: clamp(11px, 2.85vw, 13px);
+    min-width: 44px;
+    padding: 0 12px;
+    font-size: 15px;
+    justify-content: center;
   }
-  header nav em {
-    display: none;
-  }
+}
+.areas button {
+  min-height: 44px;
+}
+.filter {
+  flex: 1 1 190px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.more {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
 }
 .skeleton i {
   display: block;
