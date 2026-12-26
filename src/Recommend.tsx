@@ -923,7 +923,8 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                 <a href="#/trends">區域行情</a>
               </p>
               <small>
-                臺北 {data.checked.slice(0, 10)} · 圖書館 {readable(source).slice(0, 10)}
+                臺北 {data.checked.slice(0, 10)} · 圖書館{" "}
+                {readable(source).slice(0, 10)}
                 （OSM）。格心只代表抽樣位置，可能在河道或無住宅區，現況請另查。
               </small>
             </>

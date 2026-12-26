@@ -109,6 +109,7 @@ try {
 
   // Links inside sentences are recognisable without colour, and stand apart.
   await go("living");
+  await page.locator(".living > p a").nth(1).waitFor();
   const links = await page
     .locator(".living > p a")
     .evaluateAll((l) =>
