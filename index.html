@@ -6,9 +6,51 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#183c59" />
     <title>CityScope｜台灣居住環境評估平台</title>
+    <script>
+      // Theme and data start before the bundle so the first paint is already right.
+      {
+        let dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        try {
+          const saved = localStorage.getItem("CityScope-theme");
+          if (saved !== null) dark = saved === "dark";
+        } catch {
+          // Private browsing can block storage.
+        }
+        document.documentElement.classList.toggle("dark", dark);
+        const folder = "%PROD%" === "true" ? "./spatial/" : "./";
+        const get = (file) => {
+          const answer = fetch(folder + file, {
+            signal: AbortSignal.timeout(25000),
+          }).then((r) => (r.ok ? r.json() : Promise.reject(Error(file))));
+          answer.catch(() => {});
+          return answer;
+        };
+        const page = location.hash.split("?")[0].slice(2);
+        // The trends page uses neither file.
+        if (page !== "trends") {
+          const taipei = get(folder === "./" ? "taipei.json" : "index.json");
+          const next = () => get("newtaipei.json");
+          // Pages that open with Taipei alone should not wait for the larger file.
+          const region = ["", "living", "commute"].includes(page)
+            ? taipei.then(next, next)
+            : next();
+          region.catch(() => {});
+          window.early = { taipei, region };
+        }
+      }
+    </script>
   </head>
   <body style="margin: 0">
-    <div id="root">正在載入臺北市資料…</div>
+    <div id="root">
+      <header>
+        <a class="logo" href="#/">CityScope</a>
+      </header>
+      <main class="skeleton">
+        <p role="status">正在載入…</p>
+        <i></i><i></i><i></i>
+      </main>
+      <noscript>CityScope 需要 JavaScript 才能計算生活圈。</noscript>
+    </div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

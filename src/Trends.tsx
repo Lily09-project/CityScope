@@ -154,7 +154,7 @@ function Plot({
     </svg>
   );
 }
-export default function Trends() {
+export default function Trends({ onSettled }: { onSettled?: () => void }) {
   const [manifest, setManifest] = useState<Manifest>(),
     [region, setRegion] = useState<City>(),
     [key, setKey] = useState("a"),
@@ -202,6 +202,10 @@ export default function Trends() {
     });
     return () => abort.abort();
   }, [key, retry]);
+  const settled = !!region || failure;
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled]);
   const periods = manifest?.batches.map(period) ?? [],
     schoolYears = manifest?.schoolYears.map(String) ?? [];
   const zone = region?.zones.find((z) => z.name === name),

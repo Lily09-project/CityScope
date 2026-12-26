@@ -2,13 +2,18 @@ import "./theme.css";
 
 const key = "CityScope-theme";
 const root = document.documentElement;
-function apply(dark: boolean) {
-  root.classList.toggle("dark", dark);
+// The header can be drawn again after the theme was chosen.
+export function labelTheme() {
+  const dark = root.classList.contains("dark");
   const button = document.getElementById("theme");
   if (button) {
     button.textContent = dark ? "淺色" : "深色";
     button.title = "切換為" + button.textContent + "模式";
   }
+}
+function apply(dark: boolean) {
+  root.classList.toggle("dark", dark);
+  labelTheme();
 }
 function restore() {
   let dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -32,11 +37,3 @@ document.addEventListener("click", (event) => {
     /* Keep in memory. */
   }
 });
-const observer = new MutationObserver(() => {
-  if (document.getElementById("theme")) {
-    observer.disconnect();
-    apply(root.classList.contains("dark"));
-  }
-});
-if (!document.getElementById("theme"))
-  observer.observe(document.body, { childList: true, subtree: true });

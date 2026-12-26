@@ -94,6 +94,7 @@ jobs:
           else
             pnpm exec playwright install --with-deps chromium
           fi
+      - run: node scripts/startup.mjs
       - run: node scripts/smoke.mjs
       - run: node scripts/check_routes.mjs
       - run: node scripts/parking.mjs

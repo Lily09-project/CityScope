@@ -10,6 +10,7 @@ import {
 export function routeComponent<P extends object>(
   load: () => Promise<{ default: ComponentType<P> }>,
   initial: boolean,
+  waiting: ReactNode = <p role="status">正在載入…</p>,
 ) {
   let loaded: ComponentType<P> | undefined;
   function start() {
@@ -35,7 +36,7 @@ export function routeComponent<P extends object>(
       };
     }, [View]);
     if (failed) throw new Error("Route import failed");
-    return View ? <View {...props} /> : <p role="status">正在載入…</p>;
+    return View ? <View {...props} /> : waiting;
   };
 }
 

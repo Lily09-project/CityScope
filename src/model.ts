@@ -133,12 +133,18 @@ export function bucket<T>(items: T[], coords: (item: T) => XY) {
     return out;
   };
 }
-export function prepare(data: Data, request = fetch) {
+export function prepare(
+  data: Data,
+  request = fetch,
+  // Reuse downloaded tiles when only the region was added.
+  previous?: ReturnType<typeof tileStore>,
+) {
   const tiles =
-    data.foodManifest &&
-    tileStore(data.foodManifest, request, (rows) =>
-      bucket(rows, (p) => [p[0], p[1]]),
-    );
+    previous ??
+    (data.foodManifest &&
+      tileStore(data.foodManifest, request, (rows) =>
+        bucket(rows, (p) => [p[0], p[1]]),
+      ));
   const points: Place[] = kinds.flatMap((kind) =>
     data.places[kind].map(([name, x, y, enabled]) => ({
       name,

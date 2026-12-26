@@ -7,6 +7,17 @@ import type { Place, Data, XY, Kind } from "./model.ts";
 import { palette } from "./palette.ts";
 export const tint = ["#2871cc", "#db8c28", "#27845b"];
 const coords = ([x, y]: XY): XY => [y, x];
+// Long lists are drawn in slices so taps and scrolling keep working.
+function inSlices<T>(items: T[], size: number, draw: (item: T) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined,
+    next = 0;
+  const step = () => {
+    for (const item of items.slice(next, (next += size))) draw(item);
+    if (next < items.length) timer = setTimeout(step);
+  };
+  step();
+  return () => clearTimeout(timer);
+}
 export default function MapPanel({
   data,
   points,
@@ -36,7 +47,10 @@ export default function MapPanel({
     parks: 94,
     street: 100,
   });
-  const dots = useRef(new Map<Kind, L.CircleMarker[]>());
+  const shade = useRef(opacity);
+  shade.current = opacity;
+  const dots = useRef(new Map<string, { kind: Kind; dot: L.CircleMarker }>());
+  const borders = useRef(new Set<string>());
   const tile = useRef<L.TileLayer | null>(null);
   const [options, setOptions] = useState(false);
   const layerButton = useRef<HTMLButtonElement>(null);
@@ -72,20 +86,6 @@ export default function MapPanel({
     };
     container.current!.addEventListener("keydown", keyboard);
     m.on("click", (e) => pin.current([e.latlng.lng, e.latlng.lat]));
-    for (const [area, rings] of Object.entries(data.areas)) {
-      L.polygon(
-        rings.map((r) => r.map((pt) => coords(unproject(pt)))),
-        {
-          color: "#607e99",
-          weight: 1,
-          dashArray: "4,5",
-          fillOpacity: 0.025,
-          interactive: false,
-        },
-      )
-        .addTo(m)
-        .bindTooltip(area);
-    }
     const obs = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width) m.invalidateSize({ animate: false });
     });
@@ -97,6 +97,31 @@ export default function MapPanel({
       m.remove();
     };
   }, []);
+  useEffect(
+    () =>
+      inSlices(
+        Object.entries(data.areas).filter(
+          ([area]) => !borders.current.has(area),
+        ),
+        3,
+        ([area, rings]) => {
+          borders.current.add(area);
+          L.polygon(
+            rings.map((r) => r.map((pt) => coords(unproject(pt)))),
+            {
+              color: "#607e99",
+              weight: 1,
+              dashArray: "4,5",
+              fillOpacity: 0.025,
+              interactive: false,
+            },
+          )
+            .addTo(map.current!)
+            .bindTooltip(area);
+        },
+      ),
+    [data],
+  );
   useEffect(() => {
     setUnavailable(false);
     if (!street || selected.kind === "pin") return;
@@ -119,40 +144,47 @@ export default function MapPanel({
   }, [street, selected.kind, attempt]);
   useEffect(() => {
     const m = map.current!;
-    const group = L.layerGroup().addTo(m);
-    dots.current = new Map(kinds.map((k) => [k, []]));
-    for (const p of points) {
-      if (p.kind === "pin" || !layers.includes(p.kind)) continue;
-      const dot = L.circleMarker(coords(p.ll), {
-        radius: 5,
-        color: "white",
-        weight: 1.6,
-        fillColor: tint[kinds.indexOf(p.kind)],
-        fillOpacity: 0.94,
-      });
-      const node = document.createElement("span");
-      node.textContent = p.name;
-      dot
-        .bindTooltip(node)
-        .on("click", (e) => {
-          L.DomEvent.stopPropagation(e.originalEvent);
-          pick.current(p);
+    const shown = points.filter(
+      (p) => p.kind !== "pin" && layers.includes(p.kind),
+    );
+    const ids = new Set(shown.map((p) => p.id));
+    for (const [id, { dot }] of dots.current)
+      if (!ids.has(id)) {
+        dot.remove();
+        dots.current.delete(id);
+      }
+    return inSlices(
+      shown.filter((p) => !dots.current.has(p.id)),
+      150,
+      (p) => {
+        const kind = p.kind as Kind,
+          alpha = shade.current[kind] / 100;
+        const node = document.createElement("span");
+        node.textContent = p.name;
+        const dot = L.circleMarker(coords(p.ll), {
+          radius: 5,
+          color: "white",
+          weight: 1.6,
+          fillColor: tint[kinds.indexOf(kind)],
+          opacity: alpha,
+          fillOpacity: alpha,
         })
-        .addTo(group);
-      dot.options.bubblingMouseEvents = false;
-      dots.current.get(p.kind)?.push(dot);
-    }
-    return () => {
-      group.remove();
-    };
+          .bindTooltip(node)
+          .on("click", (e) => {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            pick.current(p);
+          })
+          .addTo(m);
+        dot.options.bubblingMouseEvents = false;
+        dots.current.set(p.id, { kind, dot });
+      },
+    );
   }, [layers, points]);
   useEffect(() => {
-    for (const [kind, markers] of dots.current) {
+    for (const { kind, dot } of dots.current.values()) {
       const alpha = opacity[kind] / 100;
-      for (const dot of markers) {
-        if (dot.options.fillOpacity !== alpha || dot.options.opacity !== alpha)
-          dot.setStyle({ opacity: alpha, fillOpacity: alpha });
-      }
+      if (dot.options.fillOpacity !== alpha)
+        dot.setStyle({ opacity: alpha, fillOpacity: alpha });
     }
     tile.current?.setOpacity(opacity.street / 100);
   }, [opacity, layers, points, street, selected.kind]);
