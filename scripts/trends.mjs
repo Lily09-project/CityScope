@@ -33,6 +33,70 @@ try {
   await page.goto(base + "#/trends");
   await locate(".tr-stats").waitFor();
   assert.equal(requests.filter((r) => /trends\/[a-z]-/.test(r)).length, 1);
+  // The newest quarter is barely registered, so the page opens on the one before it.
+  const quality = JSON.parse(
+    await readFile("public/trends/quality.json", "utf8"),
+  );
+  const names = quality.batches.map((q) => q.replace("S", " Q"));
+  const from = page.getByLabel("起季"),
+    to = page.getByLabel("迄季");
+  assert.equal(await to.inputValue(), names.at(-2));
+  assert.equal(await from.inputValue(), "112 Q4", "rentals start later");
+  assert.equal(await locate(".tr-note").count(), 0);
+  await to.selectOption(names.at(-1));
+  const percent = (n) => Math.round(n * 100) + "%";
+  assert.match(
+    await locate(".tr-note").innerText(),
+    new RegExp("租賃約只登錄最後件數的 " + percent(quality.late.c.a[0])),
+  );
+  await locate('.tr-plot circle[stroke-width="3"]').first().waitFor();
+  await to.selectOption(names.at(-2));
+  await page.getByLabel("交易類別").selectOption("買賣");
+  assert.equal(await from.inputValue(), names[0], "five years of purchases");
+  assert.deepEqual(
+    (await locate(".tr-late dd b").allInnerTexts()).map(String),
+    [0, 1, 2, 3].flatMap((i) => [
+      percent(quality.late.a.a[i]),
+      percent(quality.late.c.a[i]),
+    ]),
+  );
+  assert.deepEqual(
+    await locate(".tr-cover")
+      .first()
+      .locator("tbody tr")
+      .first()
+      .locator("td")
+      .allInnerTexts(),
+    quality.coverage.a.a.map((c) => String(c[1] || "·")).toReversed(),
+  );
+  const zoneRows = await locate(".tr-cover")
+    .nth(1)
+    .locator("tbody tr")
+    .evaluateAll((l) =>
+      l.map((r) => [...r.querySelectorAll("td")].map((c) => c.innerText)),
+    );
+  assert.equal(zoneRows.length, 12);
+  quality.coverage.a.a.toReversed().forEach(([some, priced], i) => {
+    const sizes = zoneRows.map((r) => Number(r[i + 1]) || 0);
+    assert.equal(sizes.filter((n) => n >= 10).length, some);
+    assert.equal(sizes.filter((n) => n >= 30).length, priced);
+  });
+  for (const row of zoneRows) {
+    const top = Math.max(...row.slice(1, 5).map((n) => Number(n) || 0));
+    assert.equal(
+      row[0],
+      top >= 30
+        ? "已有價格"
+        : top
+          ? `最多 ${top} 件，還差 ${30 - top} 件`
+          : "不到 10 件",
+    );
+  }
+  assert.match(
+    await locate(".tr-quality ul").innerText(),
+    /重新下載 12 季原始檔比對，沒有檔案改過/,
+  );
+  await page.getByLabel("交易類別").selectOption("租賃");
   for (const width of [1440, 1280, 1024, 900, 768, 540, 414, 375, 320]) {
     await page.setViewportSize({ width, height: 1040 });
     assert(
@@ -77,13 +141,13 @@ try {
       assert.doesNotMatch(csv, /地址|姓名/);
       assert.equal(
         await locate(".tr-scroll").nth(1).locator("tbody tr").count(),
-        48,
+        4 * 11,
       );
     }
   }
   await page.getByLabel("交易類別").selectOption("買賣");
   await page.getByLabel("成交屋齡").selectOption("30年以上");
-  await page.getByLabel("起季").selectOption({ index: 11 });
+  await from.selectOption(names.at(-2));
   assert.equal(
     await locate(".tr-scroll").nth(1).locator("tbody tr").count(),
     3,
@@ -98,6 +162,24 @@ try {
   assert.equal(await locate(".tr-stats").count(), 0);
   await click("重試並更新資料");
   await locate(".tr-stats").waitFor();
+  // Without the reliability file the prices still show.
+  const plain = await browser.newPage();
+  await plain.route("**/trends/quality.json", (r) => r.abort());
+  await plain.goto(base + "#/trends");
+  await plain.locator(".tr-stats").waitFor();
+  await plain.getByText("登錄完整度與涵蓋率尚未載入。").waitFor();
+  // A page left open across a data update reloads itself on the second try.
+  const stale = await browser.newPage();
+  let old = 2;
+  await stale.route("**/trends/index.json", (r) =>
+    old-- > 0 ? r.fulfill({ json: { schema: 3 } }) : r.continue(),
+  );
+  await stale.goto(base + "#/trends");
+  const again = stale.getByRole("button", { name: "重試並更新資料" });
+  await again.click();
+  await stale.waitForTimeout(500);
+  await again.click();
+  await stale.locator(".tr-stats").waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "22 cities, 368 districts, 9 widths, 4-way CSV, mismatched shard and retry passed",

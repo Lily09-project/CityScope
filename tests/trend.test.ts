@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  best,
   change,
   checkCity,
   checkManifest,
+  checkQuality,
+  registered,
   series,
   type TrendRow,
   type Manifest,
@@ -31,7 +34,9 @@ test("comparable quarters respect missing data, sale mix, zero and sample thresh
     { name: "test", code: "A", path: "", schools: [], rows: prices },
     "公寓",
     "30年以上",
+    20,
   );
+  assert.equal(rows.length, 20);
   assert.equal(rows[1], undefined);
   assert.equal(rows[2]?.[5], 42);
 });
@@ -71,4 +76,58 @@ test("all 22 files verify independently, isolate 368 unique districts and contai
     await assert.rejects(checkCity(bytes.buffer, index, id));
   }
   assert.equal(ids.size, 368);
+});
+test("rentals start where the files name the kind of home", async () => {
+  assert.equal(index.batches[index.rentFrom], "112S4");
+  assert.throws(() => checkManifest({ ...index, rentFrom: -1 }));
+  const item = index.cities.a,
+    file = "public/trends/a-" + item.sha256.slice(0, 16) + ".json";
+  const bytes = new Uint8Array(readFileSync(file));
+  await assert.rejects(
+    checkCity(bytes.buffer, { ...index, rentFrom: 9 }, "a"),
+    /分組錯誤/,
+  );
+});
+test("reliability figures agree with the city files", async () => {
+  const bytes = new Uint8Array(readFileSync("public/trends/quality.json"));
+  const quality = await checkQuality(bytes.buffer, index);
+  let groups = 0;
+  for (const [id, item] of Object.entries(index.cities)) {
+    const { zones } = JSON.parse(
+      readFileSync(
+        "public/trends/" + id + "-" + item.sha256.slice(0, 16) + ".json",
+        "utf8",
+      ),
+    ) as { zones: Parameters<typeof best>[0][] };
+    for (const rent of [false, true])
+      quality.coverage[rent ? "c" : "a"][id].forEach(([some, priced], q) => {
+        const sizes = zones.map((z) => best(z, rent, q));
+        assert.equal(sizes.filter((n) => n >= 10).length, some);
+        assert.equal(sizes.filter((n) => n >= 30).length, priced);
+      });
+    groups += zones
+      .flatMap((z) => z.rows)
+      .filter((r) => r[2] >= index.rentFrom).length;
+    for (const kind of ["a", "c"] as const) {
+      const shares = quality.late[kind][id];
+      assert(shares.every((n) => n === null || (n > 0 && n <= 1)));
+    }
+  }
+  // Nothing moved in the quarters that were already published.
+  const [first] = quality.revisions;
+  assert.equal(first.files, 12);
+  assert.deepEqual(first.changed, []);
+  assert.equal(
+    first.groups.reduce((n, g) => n + g[1], 0),
+    groups,
+  );
+  assert(first.groups.every((g) => g[2] === 0));
+  const last = index.batches.length - 1;
+  assert.equal(registered(quality, "a", false, last), quality.late.a.a[0]);
+  assert.equal(registered(quality, "a", true, last - 1), quality.late.c.a[1]);
+  assert.equal(registered(quality, "a", true, last - 4), 1);
+  assert.equal(registered(quality, "z", true, last), null);
+  assert.equal(registered(undefined, "a", true, last), null);
+  bytes[20] ^= 1;
+  await assert.rejects(checkQuality(bytes.buffer, index));
 });
