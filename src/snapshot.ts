@@ -9,6 +9,7 @@ declare global {
   }
 }
 export type Snapshot = { data: Data; pending: boolean };
+const folder = import.meta.env?.PROD ? "./spatial/" : "./";
 const get = (file: string) =>
   fetch(file, { signal: AbortSignal.timeout(25000) }).then((r) => {
     if (!r.ok) throw Error("下載失敗");
@@ -18,12 +19,8 @@ const get = (file: string) =>
 export async function loadSnapshot(
   show: (snapshot: Snapshot) => void,
   source = window.early ?? {
-    taipei: get(
-      import.meta.env.PROD ? "./spatial/index.json" : "./taipei.json",
-    ),
-    region: get(
-      import.meta.env.PROD ? "./spatial/newtaipei.json" : "./newtaipei.json",
-    ),
+    taipei: get(folder + "taipei.json"),
+    region: get(folder + "newtaipei.json"),
   },
 ) {
   const region = Promise.resolve(source.region).catch(() => null);

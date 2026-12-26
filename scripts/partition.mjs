@@ -10,9 +10,11 @@ validateData(index);
 const dir = "dist/" + base(data.revision);
 mkdirSync(dir, { recursive: true });
 for (const [id, text] of files) writeFileSync(dir + id + ".json", text);
+// Pages opened before a release still ask for this file in this format.
+writeFileSync("dist/spatial/index.json", JSON.stringify(index));
 const region = JSON.parse(readFileSync("dist/newtaipei.json", "utf8"));
 for (const [name, source] of [
-  ["index", index],
+  ["taipei", index],
   ["newtaipei", region],
 ]) {
   const text = JSON.stringify(pack(source));
