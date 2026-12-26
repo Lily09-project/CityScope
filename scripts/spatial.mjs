@@ -20,8 +20,21 @@ const browser = await chromium.launch({
 });
 const read = (city) =>
   JSON.parse(readFileSync("public/" + city + ".json", "utf8"));
-const tp = read("taipei"),
-  nt = read("newtaipei");
+const deployed = async (path) => {
+  const ctx = await browser.newContext();
+  try {
+    const response = await ctx.request.get(url + path, { timeout: 15000 });
+    assert(response.ok());
+    return await response.json();
+  } catch (error) {
+    await browser.close();
+    throw error;
+  } finally {
+    await ctx.close();
+  }
+};
+const tp = remote ? await deployed("spatial/index.json") : read("taipei"),
+  nt = remote ? await deployed("newtaipei.json") : read("newtaipei");
 const params = new URLSearchParams({
   v: tp.revision + "-" + nt.revision,
   model: tp.model,

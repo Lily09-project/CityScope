@@ -4,6 +4,10 @@
 
 78 項 Node、24 項 Python、Chrome 10 組通過。Edge、Firefox 通過選址、趨勢與通勤。20 筆步行、400 筆捷運、走廊 1,080 筆時段與方向已比對，六筆步行差異見 [路線紀錄](ROUTES131.md)。[既有自然排程](https://github.com/Lily09-project/CityScope/actions/runs/51883568325) 沿用 12 月 22 日公園快照，其他來源更新至 fecd13279fe5baff。未證實 GitHub 可直抓公園，沒有本機排程。真機、實搭、讀屏、瀏覽器模型與本次新排程待驗。
 
+### 正式環境資料核對
+
+[首次部署](https://github.com/Lily09-project/CityScope/actions/runs/51900988389) 使用 fecd13279fe5baff，公園 811 筆，沿用 2026-12-22 19:37 資料。車位於 12 月 26 日 13:10 有有效回應。正式站分享測例若沿用程式庫舊版 42ca4d3fd7a35319，會被版本保護擋下。scripts/spatial.mjs 在遠端驗收時改讀該站 spatial/index.json 和 newtaipei.json，本機測試仍使用固定輸入。新版四地測例三輪均完成，分片逾時、重試、底圖失敗與快速切換通過。
+
 ## v1.6.0 本機驗收
 
 Node 46 項與 Python 23 項。Chrome 驗證選址、趨勢、車位、音量、居住、通勤、區域、空間、評分及基本操作。路線差異見 [路段追查](ROUTES131.md)。
