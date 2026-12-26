@@ -1070,3 +1070,24 @@ header nav a {
     display: none;
   }
 }
+.skeleton i {
+  display: block;
+  height: 120px;
+  margin-top: 16px;
+  border-radius: 12px;
+  background: var(--line);
+  opacity: 0.55;
+}
+.skeleton i:first-of-type {
+  height: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton i {
+    animation: waiting 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes waiting {
+    to {
+      opacity: 0.25;
+    }
+  }
+}
