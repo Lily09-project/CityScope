@@ -20,8 +20,16 @@
 | [地點比較](https://lily09-project.github.io/CityScope/#/compare) | 並排二到四處，調整權重與必要條件，看每一分從哪裡來 | [計分示例](docs/SCORING.md) |
 | [選址](https://lily09-project.github.io/CityScope/#/recommend) | 用一句話或表單列出條件，找出符合的格子，再看哪個條件最嚴 | [選址與助理](docs/ASSISTANT.md) |
 | [居住](https://lily09-project.github.io/CityScope/#/living) | 比較各處每月總支出，查設施、空品、音量與車位 | [居住成本](docs/LIVING.md) · [音量](docs/NOISE.md) · [車位](docs/PARKING.md) |
+| [區域探索](https://lily09-project.github.io/CityScope/#/areas) | 依行政區、類型或名稱找捷運出口、單車站、公園與格點，直接加入比較 | [新北涵蓋](docs/NEW_TAIPEI.md) |
 | [通勤](https://lily09-project.github.io/CityScope/#/commute) | 比較步行、捷運與部分公車的逐段時間，估算每週負擔 | [通勤試辦](docs/COMMUTE.md) |
-| [趨勢](https://lily09-project.github.io/CityScope/#/trends) | 比較 22 縣市 368 區的買賣與租金行情 | [全臺趨勢](docs/TRENDS.md) |
+| [趨勢](https://lily09-project.github.io/CityScope/#/trends) | 比較 22 縣市 368 區的買賣與租金行情，查看每季登錄了多少、數字能不能信 | [全臺趨勢](docs/TRENDS.md) |
+| [資料與方法](https://lily09-project.github.io/CityScope/#/data) | 查每個來源的日期、採用率與缺漏 | [來源](docs/SOURCES.md) |
+
+| 趨勢 · 新北市淡水區 5 年買賣行情 | 居住 · 四處每月支出並排比較 |
+| --- | --- |
+| ![淡水區住宅大樓的成交單價走勢與新北市地圖](docs/screenshots/trends.png) | ![四個地點的每月支出表與通勤次數變化圖](docs/screenshots/costs-1440.png) |
+
+右圖金額為試填範例，不是實際行情。
 
 生活圈涵蓋臺北市 12 區與新北市 29 區，各欄位範圍不同：新北捷運只有部分涵蓋，公園只有名錄，餐飲暫缺。資料日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離為直線公尺，通勤試辦另算路網。行政區住宅統計與個人價格分開呈現。
 
@@ -40,7 +48,9 @@
 1. 在「探索地圖」切換大安森林公園與中山站出口 1。藍色虛線圈代表 500 公尺。展開行政區行情，查看各房型的交易件數與中位數。
 2. 搜尋「台北車站」，選一個出口加入比較。也可以點地圖自訂位置。已有四個地點時會先讓你選擇替換對象。
 3. 在「地點比較」切換通勤、綠地與均衡，向下查看各項分數貢獻。改成租屋月租並輸入價格，試著打開硬預算條件。
-4. 在「區域探索」選擇行政區及格網，觀察靠近市界時哪些資料退出評分。使用分享功能前會先提示省略的項目。
+4. 在「選址」按「填入範例」，依序按「解析條件」「套用到表單」「確認選址」。往下看「05 條件敏感度」，找出哪一項上限擋下最多地點。
+5. 在「居住」按「載入雙地範例」，拖曳「試試每月往返次數」。每月往返 14 日以內 A 較省，15 日起換成 B。
+6. 在「趨勢」選新北市淡水區，交易類別改為買賣，看 5 年走勢。往下看「這些數字有多可靠」，了解最新一季為什麼不能直接看。
 
 ## 功能與限制
 
@@ -54,11 +64,14 @@
 | 生活圈 | 餐飲採 50 公尺格網，提供估計與上下界。登記地點可能已歇業 |
 | 個人偏好 | 提供價格、捷運、單車、公園與餐飲五項權重，可設定預算和捷運距離上限 |
 | 住宅背景 | 使用實價登錄發布批次，顯示同區同類住宅的樣本數及四分位數。單一門牌的實價、租金需另行確認 |
+| 全臺趨勢 | 買賣有 20 季，租賃因官方欄位限制只有 12 季。每季滿 30 件才列價格，因此 368 區中有 134 區曾有價格。最新一季多數交易還沒登錄，預設先顯示到前一季 |
+| 居住成本 | 只反映填入的金額與次數，不含搬家費、押金與修繕。離開頁面後清除 |
+| 通勤 | 使用過去班表與步行路網試算，不是即時路況。涵蓋雙北試辦站點，桃園與機場捷運尚未納入 |
 | 分享與匯出 | 連結只含公開地標、權重、周邊模式及版本。CSV 預設排除私人價格，勾選後可附金額，始終省略自訂座標 |
 
-地圖聚焦後以方向鍵移動、Enter 加入中心點。比較頁依分數排序並解釋各地與首名的差距。可只收藏公開地標與偏好到此裝置，按「清除並重設」移除收藏與本次輸入。
+手機可橫向捲動導覽列，按上一頁會回到原本看的位置。地圖聚焦後以方向鍵移動、Enter 加入中心點。比較頁依分數排序並解釋各地與首名的差距。可只收藏公開地標與偏好到此裝置，按「清除並重設」移除收藏與本次輸入。
 
-瀏覽器在本機計算。街道底圖會向 OpenStreetMap 請求可視範圍的圖磚，可在「圖層」關閉。地圖標示與署名遵循 [OSM 圖磚政策](https://operations.osmfoundation.org/policies/tiles/)。
+瀏覽器在本機計算，私人金額與自訂位置不會上傳。查詢車位時只下載全市資料，不傳送選點。街道底圖會向 OpenStreetMap 請求可視範圍的圖磚，可在「圖層」關閉。地圖標示與署名遵循 [OSM 圖磚政策](https://operations.osmfoundation.org/policies/tiles/)。
 
 ## 評分範例
 
@@ -88,7 +101,9 @@ pnpm exec playwright install chromium
 node scripts/smoke.mjs
 ```
 
-Windows 瀏覽器測試使用已安裝的 Chrome。若要重建資料，在獨立 Python 3.12 環境執行以下指令。
+Windows 瀏覽器測試使用已安裝的 Chrome。每個 PR 會跑完整測試，並比對合併前後的畫面、列出有變化的頁面。主分支通過測試後才部署。
+
+若要重建資料，在獨立 Python 3.12 環境執行以下指令。
 
 ```sh
 python -m pip install -r requirements.txt
@@ -100,7 +115,7 @@ python pipeline.py
 
 ## 文件索引
 
-[開發進度](docs/PROGRESS.md) · [效能基準](docs/PERFORMANCE.md) · [交通與資料研究](docs/TRANSPORT.md)
+[開發進度](docs/PROGRESS.md) · [效能基準](docs/PERFORMANCE.md) · [交通與資料研究](docs/TRANSPORT.md) · [捷運與公車班表](docs/TRANSIT.md) · [步行路網](docs/WALK.md) · [路線核對](docs/ROUTE_CHECK.md)
 
 [介面設計](DESIGN.md) · [來源](docs/SOURCES.md) · [契約](docs/DATA_CONTRACT.md) · [架構](docs/ARCHITECTURE.md) · [部署](docs/GITHUB_PAGES.md) · [發布檢查](docs/RELEASE_CHECKLIST.md) · [貢獻](CONTRIBUTING.md) · [安全](SECURITY.md)
 
