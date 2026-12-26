@@ -28,7 +28,7 @@
         const page = location.hash.split("?")[0].slice(2);
         // The trends page uses neither file.
         if (page !== "trends") {
-          const taipei = get(folder === "./" ? "taipei.json" : "index.json");
+          const taipei = get("taipei.json");
           const next = () => get("newtaipei.json");
           // Pages that open with Taipei alone should not wait for the larger file.
           const region = ["", "living", "commute"].includes(page)

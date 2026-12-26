@@ -111,7 +111,7 @@ try {
   {
     // Trends does not depend on the map data, and Taipei failing can be retried.
     const { page, release } = await open("#/trends", [
-      ["taipei", "**/spatial/index.json", (r) => r.abort()],
+      ["taipei", "**/spatial/taipei.json", (r) => r.abort()],
     ]);
     release.taipei();
     await page.locator(".tr-plot").first().waitFor();

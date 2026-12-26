@@ -270,8 +270,10 @@ function Root() {
   }, []);
   // Trends has its own files. Let them finish before downloading the map data.
   const wanted = page !== 7 || trendsDone;
+  const started = useRef(false);
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted || started.current) return;
+    started.current = true;
     let latest: World | null = null;
     loadSnapshot((snapshot) => {
       latest = createWorld(snapshot, latest);
