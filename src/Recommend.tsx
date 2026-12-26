@@ -257,7 +257,10 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
     const result = parseRequest(text, draft, areas);
     propose(result.questions.length ? null : result.n);
     tell(
-      (result.questions.length ? result.questions : result.edits).join(" · "),
+      [
+        ...(result.questions.length ? result.questions : result.edits),
+        ...result.notes,
+      ].join(" · "),
     );
   }
   async function suggest() {

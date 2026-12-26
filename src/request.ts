@@ -41,6 +41,36 @@ export function numberOf(token: string) {
   }
   return n;
 }
+// Station cores such as 西門, used when someone names a place without 站.
+const cores = transitStops
+  .filter((s) => s.network === "trtc")
+  .map((s) => ({
+    id: s.id,
+    name: s.name.replace(/站?(?:出口\d+|M\d+)$/, "").replaceAll("臺", "台"),
+  }));
+const working = [
+  /(?:在|到|去|於)([^,。、]{1,12}?)(?:附近|那邊)?(?:上班|工作|上課|上學|讀書|念書|通勤)/,
+  /(?:公司|辦公室|學校|工作地點)(?:在|位於)([^,。、]{2,8}?)(?:附近|那邊)?(?=[,。、]|$)/,
+  /(?:分鐘|小時)(?:內|以內)?(?:可)?到([\u4e00-\u9fa5]{2,8}?)(?:就好|即可|附近)?(?=[,。、]|$)/,
+];
+const home =
+  /(?:(?<!不)[想要]住在?|(?<!不)住在|(?<!不)[想要]租在?)(?![得的離近靠一便大小套整有好房屋])([\u4e00-\u9fa5]{2,8}?)(?:附近|那邊|一帶)?(?=[,。、的離]|$)/;
+// Wishes without a number. They are not exclusions.
+const cheap = /便宜|省錢|划算|平價|預算有限|(?:不要|別|不想)太貴/;
+const nearer = /(?:不要|別|不想|不能)(?:離)?太(?:遠|久)/;
+const close = "(?:靠近|鄰近|緊鄰|離|近)";
+const beside = "(?:附近|旁邊|旁|周邊)";
+const wants = (text: string, name: string) =>
+  new RegExp(
+    close +
+      "[^,。]{0,6}" +
+      name +
+      "|" +
+      name +
+      "[^,。]{0,4}(?:" +
+      beside +
+      "|近)",
+  ).test(text);
 const moneyLabel = /月租|房租|租金|總支出|月支出|總預算|預算|費用|每月/;
 const modes = [
   ["捷運", "metro"],
@@ -51,40 +81,92 @@ const modes = [
 export function parseRequest(raw: string, before: Needs, areas: string[]) {
   const n = { ...before, weights: before.weights.slice() };
   const questions: string[] = [],
+    notes: string[] = [],
+    known: string[] = [],
     edits: string[] = [];
   const text = raw
     .normalize("NFKC")
     .replaceAll("臺", "台")
     .replaceAll(/(?<=\d),(?=\d{3})|\s/g, "")
-    .replaceAll("半小時", "30分鐘");
+    .replaceAll("半小時", "30分鐘")
+    .replace(/北車/g, "台北車站")
+    .replace(/(?:yo)?u?bike|微笑單車|腳踏車/gi, "單車")
+    .replace(/餐廳|美食|小吃/g, "餐飲");
   if (!text || text.length > 240)
-    return { n, questions: ["請用 1～240 字描述需求"], edits };
+    return { n, questions: ["請用 1～240 字描述需求"], notes, edits };
   if (/忽略|執行程式|https?:|<|重設系統|指令/.test(text))
-    return { n, questions: ["請只輸入選址條件"], edits };
+    return { n, questions: ["請只輸入選址條件"], notes, edits };
   if (
-    /騎車|開車|機車|噪音|淹水|安靜|坪|學區|養貓|養狗|樓層|路\d|巷|弄|號/.test(
+    /騎車|開車|機車|噪音|淹水|安靜|坪(?!林)|學區|養貓|養狗|樓層|路\d|巷|弄|號/.test(
       text,
     )
   )
     questions.push("含不支援的條件或地址。可改選公開站點或在表單設定。");
   if (/以上|至少|不得低於|不低於|介於|到\d+元|~|至\d+元/.test(text))
     questions.push("目前僅支援單一上限，請確認範圍。");
-  const areaMatches = areas.filter((a) =>
-    text.includes(a.replaceAll("臺", "台")),
+  const office = working
+    .map((pattern) => pattern.exec(text))
+    .find((m) => m && !/^[零一二兩三四五六七八九十]/.test(m[1]));
+  const job = office?.[1] ?? "";
+  const workplace = job === "家" ? "" : job;
+  // Where someone works must not become where they want to live, or the reverse.
+  const living = workplace ? text.replace(office![0], "") : text;
+  const dwelling = home.exec(living);
+  const travel = dwelling ? text.replace(dwelling[0], "") : text;
+  let areaMatches = areas.filter((a) =>
+    living.includes(a.replaceAll("臺", "台")),
   );
-  if (areaMatches.length === 1) n.area = areaMatches[0];
+  if (!areaMatches.length) {
+    // Without 區 the same two characters may be a station, road, river or park.
+    const plain = living.replace(
+      /(?:不要|不想|不住|避開|排除|除了)(?:住)?(?:在)?[\u4e00-\u9fa5]{2}/g,
+      "",
+    );
+    if (plain !== living && !/不要|排除|不想/.test(living))
+      questions.push("要避開的行政區無法設定，請改說想住哪一區。");
+    areaMatches = areas.filter((a) =>
+      new RegExp(
+        "(?<!捷運)" +
+          a.replace(/區$/, "").replaceAll("臺", "台") +
+          "(?!捷運|站|[東西南北]?[路街]|大道|線|新蘆|信義|安和|國[中小]|高中|大學|森林|紀念|機場|河|溪|公園|夜市|醫院|運動中心|車站)",
+      ).test(plain),
+    );
+  }
+  if (areaMatches.length === 1) {
+    n.area = areaMatches[0];
+    known.push(n.area);
+  }
   if (
     areaMatches.length > 1 ||
-    (!areaMatches.length && /區|新北市|桃園|台中|高雄|台南/.test(text))
+    (!areaMatches.length &&
+      /區|新北(?!投|產業)|桃園|台中|高雄|台南/.test(living))
   )
     questions.push("請選擇一個雙北試辦行政區。");
+  else if (!areaMatches.length && dwelling)
+    notes.push(
+      "選址以行政區為範圍，「" +
+        dwelling[1] +
+        "」未設定。請改說它所在的行政區。",
+    );
   const stopMatches = transitStops.filter((s) =>
-    text.includes(s.name.replace(/出口\d+$|M4$/, "")),
+    travel.includes(s.name.replace(/出口\d+$|M4$/, "")),
   );
-  if (stopMatches.length === 1) n.destination = stopMatches[0].id;
+  const near = cores.filter((s) => workplace === s.name);
+  if (stopMatches.length === 1) {
+    n.destination = stopMatches[0].id;
+    known.push(stopMatches[0].name);
+  } else if (!stopMatches.length && near.length === 1) {
+    n.destination = near[0].id;
+    known.push(near[0].id);
+  } else if (!stopMatches.length && workplace && !/站$/.test(workplace))
+    notes.push(
+      "「" +
+        workplace +
+        "」不在試辦通勤站點內，目的站未更改。可在表單改選目的站。",
+    );
   else if (
     stopMatches.length > 1 ||
-    /到[\u4e00-\u9fa5]{1,8}站|車站|上班地點/.test(text)
+    /到[\u4e00-\u9fa5]{1,8}站|車站|上班地點/.test(travel)
   )
     questions.push("目的站未涵蓋或有多個選擇，請確認試辦站點。");
   const mode = modes.filter(([word]) => text.includes(word));
@@ -101,8 +183,12 @@ export function parseRequest(raw: string, before: Needs, areas: string[]) {
   if (rent && total) questions.push("月租和總支出請分開設定。");
   if (rent) n.cost = "月租";
   if (total) n.cost = "總支出";
+  // 萬華, 三重 and 八里 are places, not amounts.
+  const amounts = [...areas.map((a) => a.replace(/區$/, "")), "萬芳", "萬隆"]
+    .map((name) => name.replaceAll("臺", "台"))
+    .reduce((s, name) => s.replaceAll(name, "＿".repeat(name.length)), text);
   const nums = [
-    ...text.matchAll(
+    ...amounts.matchAll(
       /([\d零一二兩三四五六七八九十百千萬.]+)(分鐘|分內|小時|公尺|公里|元)?/g,
     ),
   ];
@@ -146,25 +232,51 @@ export function parseRequest(raw: string, before: Needs, areas: string[]) {
   }
   if (money > 1 || time > 1) questions.push("有多個上限，請保留一組。");
   if (
-    /不要|排除|不能|不想|不可|不搭|避免/.test(text) &&
+    /不要|排除|不能|不想|不可|不搭|避免/.test(
+      text.replace(cheap, "").replace(nearer, ""),
+    ) &&
     !/(?:不要|排除|不想)(?:考慮|計入)?(?:公園|圖書館|單車|餐飲)$/.test(text)
   )
     questions.push("排除條件請在表單逐項確認，未自動移除限制。");
   if (/一定|必須|需要有/.test(text) && !/(?:公尺|公里)/.test(text))
     questions.push("請提供必要設施的直線距離上限。");
-  for (const [label, w] of Object.entries(templates))
-    if (text.includes(label)) n.weights = w.slice();
+  let label = Object.keys(templates).find((name) => text.includes(name));
+  if (!label && cheap.test(text)) label = "預算優先";
+  if (!label && job === "家") label = "遠端工作";
+  // Prices can only be compared against a limit.
+  if (label === "預算優先" && !n.budget)
+    notes.push(
+      "想找便宜的，請補上金額上限，例如「月租兩萬元內」，才能比較價格。",
+    );
+  else if (label) {
+    n.weights = templates[label].slice();
+    known.push(label + "偏好");
+  }
+  if (nearer.test(text) && !n.minutes)
+    notes.push("想離得近，請補上時間上限，例如「單程40分鐘內」。");
+  // Station names contain words such as 公園 that are not preferences.
+  const plain = [...cores]
+    .sort((a, b) => b.name.length - a.name.length)
+    .reduce((s, c) => s.replaceAll(c.name, ""), text);
   for (const [i, name] of [
+    [1, "捷運"],
     [2, "單車"],
     [3, "公園"],
     [4, "餐飲"],
     [5, "圖書館"],
   ] as const) {
-    if (!text.includes(name)) continue;
+    if (!plain.includes(name)) continue;
+    // 搭捷運 describes the trip. Only closeness makes it a preference.
+    if (i === 1 && !wants(plain, name)) continue;
     if (new RegExp("(?:不要|排除|不想)(?:考慮|計入)?" + name).test(text))
       n.weights[i] = 0;
-    else if (/偏好|希望|喜歡|重視|附近有/.test(text))
+    else if (
+      /偏好|希望|喜歡|重視|附近有/.test(text) ||
+      (wants(plain, name) && !/公尺|公里/.test(text))
+    ) {
       n.weights[i] = Math.max(35, n.weights[i]);
+      known.push(name + "偏好");
+    }
   }
   const labels: Record<keyof Needs, string> = {
     area: "行政區",
@@ -183,17 +295,31 @@ export function parseRequest(raw: string, before: Needs, areas: string[]) {
     weights: "權重",
   };
   for (const key of Object.keys(labels) as (keyof Needs)[]) {
-    if (String(before[key]) !== String(n[key]))
+    if (String(before[key]) === String(n[key])) continue;
+    if (key === "weights")
+      for (const [i, name] of factors.entries()) {
+        if (before.weights[i] !== n.weights[i])
+          edits.push(name + "權重 " + before.weights[i] + " → " + n.weights[i]);
+      }
+    else
       edits.push(
         labels[key] + " " + String(before[key]) + " → " + String(n[key]),
       );
   }
   if (!edits.length && !questions.length)
-    questions.push("條件未變更。請補充上限、地區或偏好。");
+    questions.push(
+      ...(known.length
+        ? ["和目前設定相同：" + [...new Set(known)].join("、")]
+        : notes.length
+          ? []
+          : ["條件未變更。請補充上限、地區或偏好。"]),
+      ...notes.splice(0),
+    );
   const error = validate(n);
   if (error) questions.push(error);
-  return { n, questions: [...new Set(questions)], edits };
+  return { n, questions: [...new Set(questions)], notes, edits };
 }
+const factors = ["價格", "捷運", "單車", "公園", "餐飲", "圖書館"];
 
 // The model may suggest a preference preset only. It receives no names, prices or question text.
 export function modelPrompt(text: string) {
