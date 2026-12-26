@@ -46,6 +46,8 @@ import {
 } from "./model.ts";
 import type { Place, XY, Data, Details, Score } from "./model.ts";
 import { palette } from "./palette.ts";
+import { rememberScroll } from "./navigation.ts";
+import { stamp } from "./stamp.ts";
 import "./style.css";
 import { labelTheme } from "./theme";
 
@@ -71,6 +73,7 @@ const routes = [
   "/recommend",
   "/trends",
 ];
+const siteTitle = document.title;
 const symbols = [TrainFront, Bike, Trees, Utensils];
 const scoreText = (x: Score) => (x === null ? "—" : x.toFixed(1));
 const route = () =>
@@ -91,6 +94,13 @@ const Trends = routeComponent(() => import("./Trends.tsx"), route() === 7);
 const Living = routeComponent(() => import("./Living.tsx"), route() === 5);
 const Commute = routeComponent(() => import("./Commute.tsx"), route() === 4);
 const Report = routeComponent(() => import("./Report.tsx"), route() === 3);
+// The address after # names a page, so a normal skip link would leave it.
+const skip = () => {
+  const main = document.querySelector<HTMLElement>("main, [role=main]");
+  if (!main) return;
+  main.tabIndex = -1;
+  main.focus();
+};
 const go = (i: number) => {
   location.hash = routes[i];
 };
@@ -196,6 +206,9 @@ function Header({
   }, [page]);
   return (
     <header>
+      <button className="skip" type="button" onClick={skip}>
+        跳到主要內容
+      </button>
       <a className="logo" href="#/">
         <MapPinned />
         CityScope
@@ -263,6 +276,9 @@ function Root() {
   const [world, setWorld] = useState<World | null>(null);
   const [failed, setFailed] = useState(false);
   const [trendsDone, finishTrends] = useState(false);
+  useEffect(() => {
+    document.title = page ? tabs[page] + "｜CityScope" : siteTitle;
+  }, [page]);
   useEffect(() => {
     const change = () => setHash(location.hash);
     window.addEventListener("hashchange", change);
@@ -417,7 +433,6 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
       setSheet("half");
       setReplace(null);
       search(false);
-      window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
@@ -825,7 +840,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 setReview(false);
                 setQuery("");
                 search(true);
-                history.replaceState(null, "", "#/compare");
+                history.replaceState(history.state, "", "#/compare");
               }}
             >
               重新搜尋
@@ -835,7 +850,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 setList(examples.map(inspect));
                 setPrefs(presets.均衡);
                 setReview(false);
-                history.replaceState(null, "", "#/");
+                history.replaceState(history.state, "", "#/");
                 setPage(0);
               }}
             >
@@ -914,7 +929,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
         </dialog>
       )}
       {page === 0 ? (
-        <div className={"explore " + view + " sheet-" + sheet}>
+        <div role="main" className={"explore " + view + " sheet-" + sheet}>
           <div className="viewbar" role="group" aria-label="探索版面">
             {(
               [
@@ -951,6 +966,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
           </div>
           <aside
             id="info-panel"
+            role="region"
             aria-label="生活圈資訊"
             onKeyDown={(e) => {
               if (
@@ -1041,7 +1057,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
               <h2>{d.p.name}</h2>
               {d.isNew && (
                 <p>
-                  新北快照 {data.extension!.checked.slice(0, 10)} ·
+                  新北快照 {stamp(data.extension!.checked).slice(0, 10)} ·
                   捷運部分涵蓋，公園與餐飲缺定位資料。這三項不計分。
                 </p>
               )}
@@ -1578,4 +1594,5 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
     </>
   );
 }
+rememberScroll();
 root.render(<Root />);

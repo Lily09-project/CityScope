@@ -30,6 +30,20 @@ a {
   color: var(--blue);
   text-decoration: none;
 }
+/* Links inside sentences need more than colour to stand out. */
+:is(p, small, li) a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 2000;
+}
+.skip:focus {
+  top: 8px;
+}
 button,
 select {
   background: white;

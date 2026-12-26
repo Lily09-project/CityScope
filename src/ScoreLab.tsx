@@ -59,7 +59,8 @@ export function ScoreLab({
       })}
       {axes.length === 1 && rows.length >= 2 && (
         <p>
-          僅有一項共同指標，暫停綜合排名。{labels[axes[0]]} 單項排序（高至低）　
+          僅有一項共同指標，暫停綜合排名。{labels[axes[0]]} 單項排序（高至低）
+          {"　"}
           {rows
             .map((r, i) => ({ id: names[i], score: r[axes[0]]! }))
             .sort((a, b) => b.score - a.score)
@@ -110,7 +111,8 @@ export function ScoreLab({
                     · {status}
                     {w.some(Boolean) && (
                       <small>
-                        共同覆蓋 {pct(r.coverage)}　
+                        共同覆蓋 {pct(r.coverage)}
+                        {"　"}
                         {order
                           .map(
                             ({ i, gap }, j) =>
@@ -153,7 +155,8 @@ export function ScoreLab({
             <p>
               {names.map((n, i) => (
                 <strong key={n}>
-                  <span style={{ color: palette[ids[i]] }}>●</span> {n}　
+                  <span style={{ color: palette[ids[i]] }}>●</span> {n}
+                  {"　"}
                 </strong>
               ))}
             </p>

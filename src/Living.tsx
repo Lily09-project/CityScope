@@ -155,7 +155,7 @@ export default function Living({ list }: { list: Details[] }) {
   return (
     <div className="living">
       <p>
-        比較地圖上的候選地點 · <a href="#/">變更選點</a>　
+        比較地圖上的候選地點 · <a href="#/">變更選點</a> ·{" "}
         <a href="#/commute">帶入通勤路線試算</a>
       </p>
       <section>
