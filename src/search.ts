@@ -8,6 +8,33 @@ function clean(value: string) {
     .toLowerCase();
 }
 
+const digits = "零一二三四五六七八九";
+// Rewrite everyday wording into the way the sources name their places.
+export function everyday(query: string) {
+  let q = clean(query)
+    .replace(/(?:附近|旁邊|周邊|那邊|這邊)$/, "")
+    .replace(/^北車/, "臺北車站")
+    .replace(
+      /([一二三四五六七八九])號?出口$/,
+      (_, n) => digits.indexOf(n) + "號出口",
+    )
+    .replace(/(\d+[a-z]?)號?出口$/, "出口$1");
+  const kind = /捷運|mrt/.test(q)
+    ? ("metro" as const)
+    : /ubike|微笑單車|腳踏車站?|單車站/.test(q)
+      ? ("bike" as const)
+      : undefined;
+  q = q
+    .replace(/捷運|mrt/g, "")
+    .replace(/(?:yo)?u?bike(?:2\.0)?|微笑單車|腳踏車站?|單車站?/g, "");
+  if (kind === "metro") {
+    const [, name, exit] = /^(.*?)(出口.*)?$/.exec(q)!;
+    // A lone 站 is left when only the generic word was typed.
+    const core = name.replace(/站+$/, "");
+    q = core ? core + "站" + (exit ?? "") : "";
+  }
+  return { q, kind };
+}
 // Check a single substitution, omission or extra character in a substring.
 function near(name: string, q: string) {
   if (q.length < 3 || q.length > name.length + 1) return false;
@@ -33,11 +60,10 @@ export function createSearch(
     name: clean(p.name),
     area: clean(areas.get(p.id) ?? ""),
   }));
-  return (query: string) => {
-    const q = clean(query);
-    if (!q) return { items: points.slice(0, 30), approximate: false };
+  function exact(q: string, kind?: Place["kind"]) {
     const hits: Place[][] = [[], [], [], []];
     for (const { p, name, area } of rows) {
+      if (kind && p.kind !== kind) continue;
       const rank =
         name === q
           ? 0
@@ -50,7 +76,26 @@ export function createSearch(
                 : -1;
       if (rank >= 0 && hits[rank].length < 30) hits[rank].push(p);
     }
-    const items = hits.flat().slice(0, 30);
+    return hits.flat();
+  }
+  return (query: string) => {
+    const q = clean(query);
+    if (!q) return { items: points.slice(0, 30), approximate: false };
+    const said = everyday(query);
+    // Only the generic word, for example 捷運站, was typed.
+    if (said.kind && !said.q)
+      return {
+        items: points.filter((p) => p.kind === said.kind).slice(0, 30),
+        approximate: false,
+      };
+    // Exits come first when the query asks for the metro, then anything named literally.
+    const items = [
+      ...new Set([
+        ...(said.kind && said.q ? exact(said.q, said.kind) : []),
+        ...exact(q),
+        ...(!said.kind && said.q && said.q !== q ? exact(said.q) : []),
+      ]),
+    ].slice(0, 30);
     if (items.length || q.length < 3) return { items, approximate: false };
     for (const { name, area, p } of rows) {
       if (near(name, q) || near(area, q)) items.push(p);
