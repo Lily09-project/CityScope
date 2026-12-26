@@ -29,6 +29,7 @@
     :is(
       button,
       select,
+      .filter,
       header,
       aside,
       .results,

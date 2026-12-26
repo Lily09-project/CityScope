@@ -1,5 +1,6 @@
 import { ScoreLab } from "./ScoreLab.tsx";
 import { PublicPrint, savePng } from "./ScoreReport.tsx";
+import { Areas } from "./Areas.tsx";
 import { circle } from "./twin.ts";
 import { loadSnapshot, type Snapshot } from "./snapshot.ts";
 import { parseShare, placeFinder, type Share } from "./share.ts";
@@ -41,7 +42,6 @@ import {
   presets,
   project,
   district,
-  unproject,
   retainedText,
 } from "./model.ts";
 import type { Place, XY, Data, Details, Score } from "./model.ts";
@@ -183,13 +183,24 @@ function Header({
   world?: World;
 }) {
   useEffect(labelTheme, []);
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // The bar scrolls sideways on phones. Bring the open page into view.
+    const nav = bar.current!,
+      here = nav.querySelector<HTMLElement>(".here");
+    if (here)
+      nav.scrollLeft =
+        here.offsetLeft -
+        nav.offsetLeft -
+        (nav.clientWidth - here.offsetWidth) / 2;
+  }, [page]);
   return (
     <header>
       <a className="logo" href="#/">
         <MapPinned />
         CityScope
       </a>
-      <nav aria-label="主要導覽">
+      <nav aria-label="主要導覽" ref={bar}>
         {tabs.map((title, i) => {
           const Icon = [
             MapIcon,
@@ -377,7 +388,6 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
     return () => modal.close();
   }, [replace]);
   const [pickArea, setArea] = useState("大安區");
-  const [grid, setGrid] = useState(false);
   const [radius, setRadius] = useState(500);
   useEffect(() => {
     const { tiles } = spatial;
@@ -1409,7 +1419,12 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                     />
                   )}
                   <h3>原始值與加權貢獻</h3>
-                  <div className="scroll">
+                  <div
+                    className="scroll"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="原始值與加權貢獻"
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -1508,35 +1523,13 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
             </>
           )}
           {page === 2 && (
-            <section className="card">
-              <h2>依行政區找位置</h2>
-              <p>探索格為 500 公尺方格的中心，可能落在山地或河川。</p>
-              <div className="actions">
-                <select
-                  aria-label="行政區"
-                  value={pickArea}
-                  onChange={(e) => setArea(e.target.value)}
-                >
-                  {Object.keys(data.areas).map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-                <button onClick={() => setGrid(!grid)}>
-                  {grid ? "顯示公共地標" : "探索 500 m 格網"}
-                </button>
-              </div>
-              <div className="areas">
-                {(grid
-                  ? cells(data, pickArea)
-                  : points.filter((p) => district(data, p.xy) === pickArea)
-                ).map((p) => (
-                  <button key={p.id} onClick={() => select(p)}>
-                    {p.name}
-                    <Plus />
-                  </button>
-                ))}
-              </div>
-            </section>
+            <Areas
+              data={data}
+              points={points}
+              area={pickArea}
+              setArea={setArea}
+              onSelect={select}
+            />
           )}
           {page === 6 && (
             <Deferred name="選址">
@@ -1582,32 +1575,5 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
       )}
     </>
   );
-}
-function cells(data: Data, name: string) {
-  const points = data.areas[name].flat(),
-    xs = points.map((p) => p[0]),
-    ys = points.map((p) => p[1]);
-  const items: Place[] = [];
-  for (
-    let x = Math.floor(Math.min(...xs) / 500) * 500 + 250;
-    x <= Math.max(...xs);
-    x += 500
-  )
-    for (
-      let y = Math.floor(Math.min(...ys) / 500) * 500 + 250;
-      y <= Math.max(...ys);
-      y += 500
-    ) {
-      if (district(data, [x, y]) !== name) continue;
-      const id = Math.floor(x / 500) + "-" + Math.floor(y / 500);
-      items.push({
-        id,
-        name: "探索格 " + id,
-        xy: [x, y],
-        ll: unproject([x, y]),
-        kind: "pin",
-      });
-    }
-  return items;
 }
 root.render(<Root />);
