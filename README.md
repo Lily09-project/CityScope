@@ -6,25 +6,24 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.7.0**　選址可預覽通勤延長五分鐘的差異並復原。趨勢擴至 22 縣市，分開標示缺檔、件數與可比季度。雙北新增捷運走廊核對，公園更新顯示回退原因。
+> **v1.8.0**　買賣行情拉長到 5 年，並標示每季的登錄完整度。居住成本可並排比較二到四處，選址會指出哪個條件擋下最多地點。手機操作、載入速度與深色模式也一併改善。[完整更新](CHANGELOG.md)
 >
 > [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
-
-> **原有功能**　在[選址](https://lily09-project.github.io/CityScope/#/recommend)套用需求，核對候選格心與缺漏。從[趨勢](https://lily09-project.github.io/CityScope/#/trends)比較各縣市行情，或在[居住](https://lily09-project.github.io/CityScope/#/living)查臺北市車位與音量。
->
-> [選址與助理](docs/ASSISTANT.md) · [全臺趨勢](docs/TRENDS.md) · [環境音量](docs/NOISE.md) · [車位資料](docs/PARKING.md)
 
 | 桌機 · 大安森林公園周邊 | 手機 · 點選位置與查看設施 |
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
 
-> **v1.3.0**　[開啟正式站](https://lily09-project.github.io/CityScope/#/living) · 查看雙北設施、登錄行情和 19 站歷史空品，再帶入通勤秒數估算每月開銷。 [使用與限制](docs/LIVING.md)
+| 頁面 | 可以做什麼 | 方法與限制 |
+| --- | --- | --- |
+| [探索地圖](https://lily09-project.github.io/CityScope/) | 看一個地點 500 公尺內的捷運、單車、公園與餐飲 | [生活圈計算](docs/METHODS.md) · [空間查詢](docs/SPATIAL.md) |
+| [地點比較](https://lily09-project.github.io/CityScope/#/compare) | 並排二到四處，調整權重與必要條件，看每一分從哪裡來 | [計分示例](docs/SCORING.md) |
+| [選址](https://lily09-project.github.io/CityScope/#/recommend) | 用一句話或表單列出條件，找出符合的格子，再看哪個條件最嚴 | [選址與助理](docs/ASSISTANT.md) |
+| [居住](https://lily09-project.github.io/CityScope/#/living) | 比較各處每月總支出，查設施、空品、音量與車位 | [居住成本](docs/LIVING.md) · [音量](docs/NOISE.md) · [車位](docs/PARKING.md) |
+| [通勤](https://lily09-project.github.io/CityScope/#/commute) | 比較步行、捷運與部分公車的逐段時間，估算每週負擔 | [通勤試辦](docs/COMMUTE.md) |
+| [趨勢](https://lily09-project.github.io/CityScope/#/trends) | 比較 22 縣市 368 區的買賣與租金行情 | [全臺趨勢](docs/TRENDS.md) |
 
-> **v1.2.0**　[通勤試辦](https://lily09-project.github.io/CityScope/#/commute) 可比較跨河步行、歷史捷運班表與 22 路公車短段估時。查看四級可達格、逐段時間與每週通勤負擔。[範圍與實圖](docs/COMMUTE.md)
-
-> **v1.1.1**　新增分區查詢、硬條件、排名試算與公開報告。 [看計分示例](docs/SCORING.md) · [看效能對照](docs/SPATIAL.md)
-
-> **v1.1.1 支援臺北市 12 區與新北市 29 區。各欄位涵蓋範圍不同，新北捷運部分涵蓋，公園只提供名錄，餐飲暫缺。** 資料查核日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，生活圈距離為直線公尺，通勤試辦另算路網。行政區住宅統計與個人價格分開呈現。
+生活圈涵蓋臺北市 12 區與新北市 29 區，各欄位範圍不同：新北捷運只有部分涵蓋，公園只有名錄，餐飲暫缺。資料日期見網站「資料與方法」。公園採代表點、捷運採出口、單車採站位，距離為直線公尺，通勤試辦另算路網。行政區住宅統計與個人價格分開呈現。
 
 ## 目錄
 

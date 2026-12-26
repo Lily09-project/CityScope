@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { screens, show } from "./screens.mjs";
 
 // Runs the full accessibility rules on every page in both themes, then text contrast with controls hovered.
 const server = process.argv[2]
@@ -18,18 +19,6 @@ const browser = await chromium.launch({
   channel:
     process.platform === "win32" ? "chrome" : process.env.BROWSER_CHANNEL,
 });
-const routes = [
-  "",
-  "compare",
-  "areas",
-  "data",
-  "commute",
-  "living",
-  "recommend",
-  "trends",
-  "living+costs",
-  "recommend+result",
-];
 const problems = new Map();
 async function scan(page, label, runOnly) {
   const found = await page.evaluate(async (runOnly) => {
@@ -69,25 +58,8 @@ async function check(route, colorScheme, width) {
   });
   try {
     const page = await context.newPage();
-    // Street tiles are not needed to judge the interface colours.
-    await page.route(/tile\.openstreetmap\.org/, (r) => r.abort());
-    const [path, state] = route.split("+");
-    await page.goto(url + "#/" + path);
-    await page.waitForSelector("#theme");
-    await page.waitForLoadState("networkidle");
-    if (state) {
-      await page
-        .getByRole("button", {
-          name: state === "costs" ? "載入雙地範例" : "確認選址",
-        })
-        .click();
-      await page.locator(state === "costs" ? ".costTry" : ".study").waitFor();
-    }
+    await show(page, url, route);
     await page.addStyleTag({ content: "*{transition:none!important}" });
-    await page.evaluate(() =>
-      document.querySelectorAll("details").forEach((d) => (d.open = true)),
-    );
-    await page.waitForLoadState("networkidle");
     await page.addScriptTag({ path: axe });
     const label = [route || "home", colorScheme, width].join("/");
     await scan(page, label);
@@ -98,7 +70,7 @@ async function check(route, colorScheme, width) {
   }
 }
 try {
-  const jobs = routes.flatMap((route) =>
+  const jobs = screens.flatMap((route) =>
     ["light", "dark"].flatMap((scheme) =>
       [390, 1280].map((width) => [route, scheme, width]),
     ),

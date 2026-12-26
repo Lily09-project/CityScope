@@ -85,7 +85,7 @@ summary {
 button {
   justify-content: center;
 }
-svg:not(.journeyMap svg) {
+svg:where(:not(.journeyMap svg)) {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -1061,6 +1061,9 @@ header nav a {
   }
   header .date {
     display: none;
+  }
+  #theme {
+    margin-left: auto;
   }
 }
 @media (max-width: 925px) {
