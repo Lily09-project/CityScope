@@ -73,6 +73,13 @@
     background: #195ebc;
     color: white;
   }
+  .dark .lab summary {
+    color: var(--blue);
+  }
+  .dark .journeys button[aria-pressed="true"] {
+    background: #195ebc;
+    color: white;
+  }
   .dark .leaflet-container {
     color: #18293b;
     color-scheme: light;
@@ -81,4 +88,7 @@
     background: white;
     color: #163656;
   }
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: #005f87;
 }

@@ -20,6 +20,8 @@ from pyproj import Transformer
 from shapely.geometry import Point, shape
 from shapely.ops import transform, unary_union
 
+from snapshot_guard import validate
+
 SOURCE = "https://data.taipei/api/frontstage/tpeod/dataset/resource.download?rid="
 URLS = {
     "metro": SOURCE + "307a7f61-e302-4108-a817-877ccbfca7c1",
@@ -31,6 +33,7 @@ URLS = {
 LOCAL = Path(".local/raw")
 PROJECT = Transformer.from_crs(4326, 3826, always_xy=True).transform
 TAIPEI = timezone(timedelta(hours=8))
+RETAIN = timedelta(days=7)
 
 
 def seasons(now):
@@ -142,16 +145,22 @@ def build(raw, periods):
     areas = city_shapes(raw["areas"])
     city = unary_union(list(areas.values()))
     boundary = city.buffer(25)
-    datasets = {
-        "metro": (csv_rows(raw["metro"],"cp950"),"出入口名稱","經度","緯度"),
-        "bike": (json.loads(raw["bike"]),"sna","longitude","latitude"),
-        "parks": (json.loads(raw["parks"]) if "parks" in raw else [],"pm_name","pm_Longitude","pm_Latitude"),
-        "food": (csv_rows(raw["food"]),"商業地址","Longitude","Latitude")
+    parsers = {
+        "metro": (lambda data: csv_rows(data,"cp950"),"出入口名稱","經度","緯度"),
+        "bike": (json.loads,"sna","longitude","latitude"),
+        "parks": (json.loads,"pm_name","pm_Longitude","pm_Latitude"),
+        "food": (csv_rows,"商業地址","Longitude","Latitude")
     }
+    # Layers that could not be downloaded are left out here and restored by main().
+    datasets = {key:(read(raw[key]),*fields) for key,(read,*fields) in parsers.items() if key in raw}
     places, stats, grid = layers(datasets,boundary)
-    return dict(schema=1,model="1.0",stats=stats,places=places,food=[[x,y,n] for (x,y),n in sorted(grid.items())],
-                city=rings(city.simplify(3)),areas={k:rings(v.simplify(3)) for k,v in areas.items()},
-                housing=housing(raw,periods),bikeTime=max(r["mday"] for r in datasets["bike"][0]))
+    snapshot = dict(schema=1,model="1.0",stats=stats,places=places,food=[[x,y,n] for (x,y),n in sorted(grid.items())],
+                    city=rings(city.simplify(3)),areas={k:rings(v.simplify(3)) for k,v in areas.items()})
+    if all(period in raw for period in periods):
+        snapshot["housing"] = housing(raw,periods)
+    if "bike" in raw:
+        snapshot["bikeTime"] = max(r["mday"] for r in datasets["bike"][0])
+    return snapshot
 
 
 def layers(datasets,boundary):
@@ -198,9 +207,22 @@ def layers(datasets,boundary):
     return places, stats, grid
 
 
+def transient(error):
+    status = error.response.status_code if error.response is not None else None
+    return not status or status >= 500 or status in (408, 429)
+
+
 def fetch(key, url, offline, failures=None):
-    if key != "parks" or offline:
+    if offline:
         return download(key, url, offline)
+    if key != "parks":
+        try:
+            return download(key, url, False)
+        except requests.RequestException as error:
+            if not transient(error):
+                raise
+            time.sleep(1)
+            return download(key, url, False)
     for attempt in range(2):
         try:
             return download(key, url, False)
@@ -213,7 +235,7 @@ def fetch(key, url, offline, failures=None):
             status = error.response.status_code if error.response is not None else None
             if failures is not None:
                 failures.append("429" if status==429 else "timeout" if isinstance(error,requests.Timeout) else "network")
-            if status and status < 500 and status not in (408, 429):
+            if not transient(error):
                 break
             if not attempt:
                 time.sleep(1)
@@ -255,11 +277,36 @@ def park_due(snapshot, now):
     return now - park_time(snapshot) >= timedelta(days=7)
 
 
-def restore_parks(snapshot, previous):
+def restore_layer(snapshot, previous, key):
     if previous["schema"] != snapshot["schema"] or previous["model"] != snapshot["model"]:
-        raise ValueError("Incompatible park layer")
-    for field in ("sources", "places", "sha256", "stats"):
-        snapshot[field]["parks"] = previous[field]["parks"]
+        raise ValueError("Incompatible layer: " + key)
+    if key == "housing":
+        snapshot["housing"] = previous["housing"]
+        for period in previous["housing"]["periods"]:
+            for field in ("sources", "sha256"):
+                snapshot[field][period] = previous[field][period]
+        return
+    for field in ("sources", "sha256", "stats"):
+        snapshot[field][key] = previous[field][key]
+    if key == "food":
+        snapshot["food"] = previous["food"]
+    else:
+        snapshot["places"][key] = previous["places"][key]
+    if key == "bike":
+        snapshot["bikeTime"] = previous["bikeTime"]
+
+
+def restore_parks(snapshot, previous):
+    restore_layer(snapshot, previous, "parks")
+
+
+def retainable(key, base, now):
+    # Older gaps must fail the run, so that GitHub notifies the maintainer.
+    if not base or key not in ("metro", "bike", "food", "housing"):
+        return False
+    names = base["housing"]["periods"] if key == "housing" else [key]
+    return all(timedelta(0) <= now - datetime.fromisoformat(base["sources"][name]["fetched"]) < RETAIN
+               for name in names)
 
 
 def main():
@@ -275,6 +322,8 @@ def main():
     out=Path("public/taipei.json")
     previous=json.loads(out.read_text(encoding="utf8")) if out.exists() else None
     origin = "snapshot"
+    # Only a complete snapshot can lend its other layers. The repository copy may be older than Pages.
+    base = None if args.published else previous
     if previous and args.published and not args.offline:
         for source,url in [
             ("Pages","https://lily09-project.github.io/CityScope/taipei.json"),
@@ -283,7 +332,14 @@ def main():
             try:
                 response=requests.get(url,timeout=(4,8))
                 response.raise_for_status()
-                candidate=newest_layer(previous,response.json(),now)
+                published=response.json()
+                if source=="Pages":
+                    try:
+                        validate(published)
+                        base=published
+                    except (ValueError, KeyError, TypeError):
+                        print("::warning::Published snapshot is not usable as a fallback")
+                candidate=newest_layer(previous,published,now)
                 if candidate is not previous:
                     print("Newer verified park layer from",source,park_time(candidate))
                     previous=candidate
@@ -306,8 +362,22 @@ def main():
     for period in periods:
         urls[period]="https://plvr.land.moi.gov.tw/DownloadSeason?season="+period+"&type=zip&fileName=lvr_landCSV.zip"
     failures=[]
+    kept={}
+    def attempt(key):
+        try:
+            return fetch(key,urls[key],args.offline,failures)
+        except (requests.RequestException, ValueError) as error:
+            layer="housing" if key in periods else key
+            if args.offline or not retainable(layer,base,now):
+                raise
+            kept[layer]=type(error).__name__
+            return None
     with ThreadPoolExecutor(4) as pool:
-        raw=dict(zip(urls,pool.map(lambda key:fetch(key,urls[key],args.offline,failures),urls)))
+        raw=dict(zip(urls,pool.map(attempt,urls)))
+    for key in periods if "housing" in kept else []:
+        del raw[key]
+    for key in kept.keys()-{"housing"}:
+        del raw[key]
     if not reuse and raw["parks"] is None:
         del raw["parks"]
     try:
@@ -318,13 +388,17 @@ def main():
         failures.append("coverage")
         del raw["parks"]
         snapshot=build(raw,periods)
-    if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
-        raise ValueError("Incomplete housing coverage")
     counts = {k:v[0] for k,v in snapshot["stats"].items()}
-    counts.update(snapshot["housing"]["rows"])
+    if "housing" in snapshot:
+        counts.update(snapshot["housing"]["rows"])
     counts["areas"] = len(snapshot["areas"])
     snapshot["sources"] = {k:dict(url=urls[k],rows=counts[k],fetched=datetime.fromtimestamp((LOCAL/k).stat().st_mtime,TAIPEI).isoformat(timespec="minutes")) for k in raw}
     snapshot["sha256"]={k:hashlib.sha256(data).hexdigest() for k,data in raw.items()}
+    for key,reason in sorted(kept.items()):
+        restore_layer(snapshot,base,key)
+        print("::warning::Kept the published layer:",key,reason)
+    if set(snapshot["housing"]["byArea"]) != set(snapshot["areas"]):
+        raise ValueError("Incomplete housing coverage")
     if "parks" in raw and previous and not args.offline:
         if newest_layer(previous,snapshot,datetime.now(TAIPEI)) is previous:
             failures.append("quality")
@@ -335,15 +409,18 @@ def main():
             raise ValueError("No valid park layer")
         restore_parks(snapshot,previous)
         if not reuse:
-            snapshot["retained"]=["parks"]
-            print("::warning::Park refresh failed. Last successful fetch",park_time(previous))
+            print("::warning::Park refresh failed. Data is",(now-park_time(previous)).days,"days old, fetched",
+                  park_time(previous),"- run sync_parks.py --publish from a network that can reach the API")
+    fallback="parks" not in raw and not reuse
+    if kept or fallback:
+        snapshot["retained"]=sorted(kept)+["parks"]*fallback
     snapshot["parkCheck"] = dict(
         source=origin if "parks" not in raw else ("offline" if args.offline else "API"),
         checked=datetime.now(TAIPEI).isoformat(timespec="minutes"),
-        state="reuse" if reuse else "fallback" if "retained" in snapshot else "loaded")
-    if "retained" in snapshot and failures:
+        state="reuse" if reuse else "fallback" if fallback else "loaded")
+    if fallback and failures:
         snapshot["parkCheck"]["reason"]=failures[-1]
-    print("Park layer", "verified cache" if reuse else "fallback" if "retained" in snapshot else "official API", snapshot["sources"]["parks"]["fetched"])
+    print("Park layer", "verified cache" if reuse else "fallback" if fallback else "official API", snapshot["sources"]["parks"]["fetched"])
     snapshot["checked"]=min(item["fetched"] for item in snapshot["sources"].values())
     snapshot["revision"]=hashlib.sha256(json.dumps(snapshot["sha256"],sort_keys=True).encode()).hexdigest()[:16]
     print("Snapshot",snapshot["revision"],flush=True)

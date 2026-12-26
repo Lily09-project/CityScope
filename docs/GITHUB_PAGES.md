@@ -8,6 +8,8 @@ GitHub Actions 每日臺北時間 06:17 觸發，可能因佇列延遲。本機�
 2. 在 Actions 選取 Test and publish → Run workflow。工作流程會讀取 park-data 分支、正式站及 main 快照，用較新的合格圖層，並更新其他來源。每日工作亦執行相同步驟。
 3. 核對工作紀錄的 Park layer、Snapshot 與正式站資料頁。七天內的合格公園圖層可重用，超過七天或勾選 force_parks 才直接連線。GitHub 的 Ubuntu 與 macOS 曾連線逾時。公園連線逾時 4 秒、讀取逾時 20 秒，暫時錯誤一秒後再試一次。失敗時保留原始日期與警示，下次更新再檢查。
 
+2026-12-26 GitHub 主機仍無法連線公園 API（[ConnectTimeout](https://github.com/Lily09-project/CityScope/actions/runs/51901580240)），同日本機取得 812 筆。公園資料要維持在七天內，須每週執行一次步驟 1。逾期時工作紀錄會列出資料天數與這個指令，正式站繼續使用上一份公園資料。其他來源短暫失敗的處理見[沿用圖層](DATA_CONTRACT.md#沿用圖層)。
+
 [網站](https://lily09-project.github.io/CityScope/) · [工作流程](../.github/workflows/pages.yml) · [發布檢查](RELEASE_CHECKLIST.md)
 
 Pages 使用 GitHub Actions。main 推送以 Node 24、鎖定依賴及相對基底建置。PR 僅驗證。建置和瀏覽器測試成功才部署 dist，工作流程比對 version.txt 與提交。手動執行會重抓原始檔。失敗批次應保留線上版本。每次發布會先取得正式快照並封存 14 天。推送 main 若任一來源早於線上版本，沿用整份線上快照。排程及手動更新若有來源倒退會失敗並留下 Actions 錯誤。通知依 GitHub 訂閱設定。

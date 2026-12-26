@@ -3,6 +3,7 @@ import { Costs } from "./Costs.tsx";
 import { useEffect, useState, useMemo } from "react";
 import { loadWalk, type Walk, type WalkCell } from "./walk.ts";
 import { dates, transitStops, version } from "./transit.ts";
+import { readCommute, writeCommute } from "./commuteShare.ts";
 import {
   planner,
   assess,
@@ -42,34 +43,17 @@ const key = (p: Point) => p.ll.join(",");
 const publicStop = (p: Point) =>
   !p.private && transitStops.find((s) => key(s) === key(p));
 function init(g: Walk) {
-  const params = new URLSearchParams(location.hash.split("?")[1]);
-  const stop = (id: string) => transitStops.find((s) => s.id === id);
-  const origins = params.getAll("o").map(stop);
-  const targets = params.getAll("d").map((v) => {
-    const [id, t] = v.split("|");
-    return { point: stop(id), time: Number(t) };
-  });
-  const m = params.get("m") as Mode;
-  const shared = params.has("v");
-  const ok =
-    shared &&
-    params.get("v") === version + g.version &&
-    origins.length &&
-    origins.length <= 4 &&
-    origins.every(Boolean) &&
-    targets.length &&
-    targets.length <= 3 &&
-    targets.every(
-      (t) => t.point && Number.isInteger(t.time) && times[t.time],
-    ) &&
-    Object.hasOwn(modes, m);
+  const link = readCommute(location.hash.split("?")[1] ?? "", g.version);
+  const ok = link?.usable;
   return {
-    origins: ok ? (origins as Point[]) : [station(0), station(1)],
+    origins: ok ? (link.origins as Point[]) : [station(0), station(1)],
     goals: ok
-      ? targets.map((t, i) => ({ ...goal(i), point: t.point!, time: t.time }))
+      ? link.goals.map((t, i) => ({ ...goal(i), point: t.point, time: t.time }))
       : [goal(0)],
-    mode: ok ? m : ("both" as Mode),
-    stale: shared && !ok,
+    mode: ok ? link.mode : ("both" as Mode),
+    link,
+    stale:
+      !!link && (!ok || !!link.missing.length || !!link.over || link.reset),
   };
 }
 export default function Commute({ places }: { places: Place[] }) {
@@ -187,21 +171,20 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     </select>
   );
   function publish() {
-    const q = new URLSearchParams({ v: version + g.version, m: mode });
-    for (const p of origins)
-      if (publicStop(p))
-        q.append("o", transitStops.find((s) => key(s) === key(p))!.id);
-    for (const t of goals)
-      if (publicStop(t.point))
-        q.append(
-          "d",
-          transitStops.find((s) => key(s) === key(t.point))!.id + "|" + t.time,
-        );
-    if (!q.has("o") || !q.has("d")) {
+    const from = origins.flatMap((p) => publicStop(p) || []);
+    const to = goals.flatMap((t) => {
+      const point = publicStop(t.point);
+      return point ? [{ point, time: t.time }] : [];
+    });
+    if (!from.length || !to.length) {
       share("需要至少一個可分享的公開車站起點和終點。");
       return;
     }
-    const url = location.origin + location.pathname + "#/commute?" + q;
+    const url =
+      location.origin +
+      location.pathname +
+      "#/commute?" +
+      writeCommute(from, to, mode, g.version);
     share(url);
     navigator.clipboard?.writeText(url).catch(() => {});
   }
@@ -251,7 +234,19 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   if (stale)
     return (
       <section className="card">
-        這份連結的路網、班表或站點已變更，尚未套用。
+        {first.link?.usable
+          ? "這份連結有部分內容無法使用，尚未套用。"
+          : "這份連結的路網、班表或站點已變更，沒有可載入的行程。"}
+        {!!first.link?.missing.length && (
+          <p>找不到站點：{first.link.missing.slice(0, 7).join("、")}</p>
+        )}
+        {!!first.link?.over && (
+          <p>超過 4 個起點或 3 個目的地，多出 {first.link.over} 個不會載入。</p>
+        )}
+        {first.link?.reset && <p>運具或出發時段無法辨識，會改用預設值。</p>}
+        {first.link?.usable && (
+          <button onClick={() => review(false)}>載入可用站點</button>
+        )}
         <button
           onClick={() => {
             history.replaceState(null, "", "#/commute");
@@ -264,6 +259,12 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     );
   return (
     <section className="journeys">
+      {first.link?.usable && !!first.link.changed.length && (
+        <p role="status">
+          連結建立後，{first.link.changed.join("、")}
+          已更新。時間依目前資料重新計算，可能與對方看到的不同。
+        </p>
+      )}
       <p>
         雙北試辦 · 歷史班表試算，非即時預報。比較 4 個起點至 3
         個目的地，與生活圈分數分開計算。

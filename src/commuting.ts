@@ -4,6 +4,8 @@ import type { Walk, WalkRoute, Tree } from "./walk.ts";
 export type Point = { id: string; name: string; ll: XY; private?: boolean };
 export const times = ["平日 08:00", "平日 13:00", "平日 18:00", "假日 10:00"];
 export const hours = [8, 13, 18, 10];
+// Shared links name the time window, so reordering the list above stays safe.
+export const slots = ["wd08", "wd13", "wd18", "we10"];
 export type Goal = {
   point: Point;
   limit: number;

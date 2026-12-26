@@ -105,6 +105,7 @@ jobs:
       - run: node scripts/spatial.mjs
       - run: node scripts/commute.mjs
       - run: node scripts/living.mjs
+      - run: node scripts/contrast.mjs
       - name: Write version marker
         run: echo "$GITHUB_SHA" > dist/version.txt
       - if: failure()

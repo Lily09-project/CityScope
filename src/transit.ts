@@ -1,8 +1,12 @@
 import { schedule } from "./transitSchedule.ts";
+import { networks, type City, type Network } from "./network.ts";
 
 export const dates = ["2026-12-21", "2026-12-20"];
-export const version = "TRTC-20261003-B22-20261223-1";
-type Stop = { id: string; name: string; ll: [number, number] };
+export const version =
+  "TRTC-" + networks.trtc.version + "-" + networks.tpebus.version;
+type Platform = { id: string; name: string; ll: [number, number] };
+export type Stop = Platform & { network: Network; city: City };
+const newTaipei = new Set(["板橋站出口1", "頂溪站出口1"]);
 const metro: Stop[] = [
   ["板橋站出口1", 121.461838, 25.013314],
   ["龍山寺站出口1", 121.49953, 25.035484],
@@ -18,11 +22,13 @@ const metro: Stop[] = [
   name: String(name),
   id: String(name),
   ll: [Number(x), Number(y)],
+  network: "trtc",
+  city: newTaipei.has(String(name)) ? "f" : "a",
 }));
 const station = (name: string) => name.replace(/出口\d+|M4/, "");
 const entrances = new Map(metro.map((s) => [station(s.id), s.id]));
 // 22 directional platforms, municipal route 0100002200. See docs/TRANSIT.md.
-const bus: Stop[][] = [
+const bus: Platform[][] = [
   [
     {
       id: "1065600460",
@@ -49,12 +55,17 @@ const bus: Stop[][] = [
   ],
 ];
 const via = ["衡陽路", "松德站"];
-export const transitStops = [
+export const transitStops: Stop[] = [
   ...metro,
   ...bus.flatMap((stops, i) =>
     stops
       .filter((s) => s.id !== "1065600360")
-      .map((s) => ({ ...s, name: s.name + " · 22 往" + via[i] })),
+      .map((s) => ({
+        ...s,
+        name: s.name + " · 22 往" + via[i],
+        network: "tpebus" as const,
+        city: "a" as const,
+      })),
   ),
 ];
 const names = new Map(transitStops.map((s) => [s.id, s.name]));

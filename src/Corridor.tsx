@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { corridor, stations, cityOf } from "./corridor.ts";
 import { dates } from "./transit.ts";
+import { cities } from "./network.ts";
 export function Corridor({ walk }: { walk: string }) {
   const [from, A] = useState(stations[0].id),
     [to, B] = useState(stations[3].id),
@@ -72,7 +73,7 @@ export function Corridor({ walk }: { walk: string }) {
           >
             {stations.map((s) => (
               <option key={s.id} value={s.id}>
-                {cityOf(s.id) === "a" ? "臺北" : "新北"} · {s.name}
+                {cities[cityOf(s.id)]} · {s.name}
               </option>
             ))}
           </select>
