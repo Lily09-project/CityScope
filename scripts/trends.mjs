@@ -42,6 +42,7 @@ try {
     to = page.getByLabel("迄季");
   assert.equal(await to.inputValue(), names.at(-2));
   assert.equal(await from.inputValue(), "112 Q4", "rentals start later");
+  await locate(".tr-late").waitFor();
   assert.equal(await locate(".tr-note").count(), 0);
   await to.selectOption(names.at(-1));
   const percent = (n) => Math.round(n * 100) + "%";
