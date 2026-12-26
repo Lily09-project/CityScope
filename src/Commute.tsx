@@ -249,7 +249,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         )}
         <button
           onClick={() => {
-            history.replaceState(null, "", "#/commute");
+            history.replaceState(history.state, "", "#/commute");
             review(false);
           }}
         >
@@ -667,9 +667,11 @@ function Journey({
               return (
                 <li key={i}>
                   <b>
-                    {time(start)}　
-                    {{ walk: "步行", ride: "乘車", wait: "候車" }[l.kind]} ·{" "}
-                    {duration(l.seconds)}
+                    {time(start)}
+                    {"　"}
+                    {
+                      { walk: "步行", ride: "乘車", wait: "候車" }[l.kind]
+                    } · {duration(l.seconds)}
                   </b>
                   <br />
                   {l.from}

@@ -3,7 +3,7 @@ import { preview } from "vite";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
-// Checks text contrast on every page in both themes, with sections open and controls hovered.
+// Runs the full accessibility rules on every page in both themes, then text contrast with controls hovered.
 const server = process.argv[2]
   ? null
   : await preview({
@@ -31,13 +31,16 @@ const routes = [
   "recommend+result",
 ];
 const problems = new Map();
-async function scan(page, label) {
-  const found = await page.evaluate(async () => {
-    const result = await axe.run(document, { runOnly: ["color-contrast"] });
+async function scan(page, label, runOnly) {
+  const found = await page.evaluate(async (runOnly) => {
+    const result = await axe.run(document, runOnly ? { runOnly } : {});
     return result.violations.flatMap((v) =>
-      v.nodes.map((n) => [n.target.join(" "), n.any[0]?.message ?? ""]),
+      v.nodes.map((n) => [
+        v.id + " " + n.target.join(" "),
+        n.any[0]?.message ?? v.help,
+      ]),
     );
-  });
+  }, runOnly);
   for (const [target, message] of found) {
     const key = target + " · " + message;
     problems.set(key, [...(problems.get(key) ?? []), label]);
@@ -89,7 +92,7 @@ async function check(route, colorScheme, width) {
     const label = [route || "home", colorScheme, width].join("/");
     await scan(page, label);
     await hoverAll(page);
-    await scan(page, label + "/hover");
+    await scan(page, label + "/hover", ["color-contrast"]);
   } finally {
     await context.close();
   }
@@ -108,9 +111,9 @@ try {
   );
   for (const [key, where] of problems)
     console.log(key, "\n   ", where.join(", "));
-  assert.equal(problems.size, 0, "Contrast problems: " + problems.size);
+  assert.equal(problems.size, 0, "Accessibility problems: " + problems.size);
   console.log(
-    "Contrast passed on",
+    "Accessibility and contrast passed on",
     total,
     "page, theme and width combinations",
   );

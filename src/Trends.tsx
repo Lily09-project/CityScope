@@ -593,7 +593,8 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
             </p>
             {history.map((h, j) => (
               <p key={h.zone.code}>
-                {h.label} · {periods[end]}　
+                {h.label} · {periods[end]}
+                {"　"}
                 {reason(view[j].city, end, h.values[end])}
               </p>
             ))}

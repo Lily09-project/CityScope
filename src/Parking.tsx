@@ -1,3 +1,4 @@
+import { stamp } from "./stamp.ts";
 import { useEffect, useState, useRef } from "react";
 import type { Details } from "./model.ts";
 import { loadSpaces, spaces, type Garage, type Live } from "./parking.ts";
@@ -122,7 +123,7 @@ export default function Parking({ list }: { list: Details[] }) {
                 {near.map(({ g, d }) => (
                   <p key={g[0]}>
                     {g[1]} · {Math.round(d)} m<br />
-                    容量 {g[4]} 格　
+                    容量 {g[4]} 格{"　"}
                     {!g[5] ? (
                       "僅靜態"
                     ) : (
@@ -137,7 +138,7 @@ export default function Parking({ list }: { list: Details[] }) {
       )}
       <small>
         <a href="https://data.gov.tw/dataset/128435">臺北市停車場資訊</a> ·
-        政府資料開放授權條款第 1 版 · 名錄 {data?.updated}
+        政府資料開放授權條款第 1 版 · 名錄 {stamp(data?.updated)}
       </small>
     </section>
   );

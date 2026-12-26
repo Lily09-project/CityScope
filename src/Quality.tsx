@@ -1,3 +1,4 @@
+import { stamp } from "./stamp.ts";
 import { labels, type Data } from "./model.ts";
 
 const reasons = {
@@ -36,10 +37,7 @@ export function Quality({ data }: { data: Data }) {
                 　{source?.fetched.slice(0, 10) ?? "未記錄"}
               </small>
               {key !== "parks" && source && (
-                <small>
-                  檢查於 {source.fetched.slice(0, 16).replace("T", " ")} ·
-                  下次於每日更新
-                </small>
+                <small>檢查於 {stamp(source.fetched)} · 下次於每日更新</small>
               )}
               {key === "parks" && (
                 <small>
@@ -54,8 +52,7 @@ export function Quality({ data }: { data: Data }) {
                         }[data.parkCheck.state]
                       }
                       <br />
-                      檢查於{" "}
-                      {data.parkCheck.checked.slice(0, 16).replace("T", " ")}
+                      檢查於 {stamp(data.parkCheck.checked)}
                     </>
                   ) : (
                     "既有快照"

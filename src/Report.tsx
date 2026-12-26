@@ -1,3 +1,4 @@
+import { stamp } from "./stamp.ts";
 import { Quality } from "./Quality.tsx";
 import { retainedText, type Data } from "./model.ts";
 export default function Report({
@@ -90,10 +91,11 @@ export default function Report({
         <p>部分來源這次更新失敗。{retainedText(data)}。其他來源各自更新。</p>
       )}
       <p>
-        資料批次 {daily}　計分版本 {data.model}　單車站資料 {data.bikeTime}
+        資料批次 {stamp(daily)}　計分版本 {data.model}　單車站資料{" "}
+        {stamp(data.bikeTime)}
       </p>
       <p>
-        公園資料定期檢查，最近擷取 {parkDate}。
+        公園資料定期檢查，最近擷取 {stamp(parkDate)}。
         {overdue ? "已超過七天，請留意資料時效。" : ""}
       </p>
       {dormant && <p>資料批次已超過 48 小時。分數僅反映該次快照。</p>}
@@ -131,7 +133,7 @@ export default function Report({
             {data.sources?.[k] ? (
               <>
                 <a href={data.sources[k].url}>{k} 原始檔</a> ·{" "}
-                {data.sources[k].rows} 筆 · {data.sources[k].fetched}
+                {data.sources[k].rows} 筆 · {stamp(data.sources[k].fetched)}
                 <br />
               </>
             ) : (
