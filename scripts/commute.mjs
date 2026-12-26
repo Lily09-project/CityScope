@@ -88,6 +88,35 @@ try {
   await p.goto(link);
   await q(".tripTable").waitFor();
   assert.equal(await q(".tripRow").count(), 4);
+  assert.equal(await p.getByText(/已更新。時間依目前資料/).count(), 0);
+  // Updated data keeps the trip and says so. Lost stops ask first.
+  await p.goto(link.replace(/walk=[^&]+/, "walk=older"));
+  await p.getByText(/步行路網已更新。時間依目前資料/).waitFor();
+  assert.equal(await q(".tripRow").count(), 4);
+  await p.goto(link + "&o=tymc%3AA12");
+  await p.getByText("找不到站點：tymc:A12").waitFor();
+  assert.equal(await q(".tripRow").count(), 0);
+  await click("載入可用站點");
+  assert.equal(await q(".tripRow").count(), 4);
+  // Format used up to 1.7.0.
+  const { version } = await p.evaluate(() =>
+    fetch("./walk.json").then((r) => r.json()),
+  );
+  const former = new URLSearchParams([
+    ["v", "TRTC-20261003-B22-20261223-1" + version],
+    ["m", "metro"],
+    ["o", "板橋站出口1"],
+    ["o", "頂溪站出口1"],
+    ["o", "西門站出口1"],
+    ["d", "台北車站M4|2"],
+  ]);
+  await p.goto(base + "#/commute?" + former);
+  await p.waitForFunction(
+    () => document.querySelectorAll(".tripRow").length === 3,
+  );
+  assert.equal(await p.getByText(/已更新。時間依目前資料/).count(), 0);
+  await p.goto(link);
+  await q(".tripTable").waitFor();
   for (const width of [1440, 1280, 1024, 900, 768, 540, 414, 375, 320]) {
     await p.setViewportSize({ width, height: 844 });
     assert(

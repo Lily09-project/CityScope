@@ -1,5 +1,5 @@
 import { Quality } from "./Quality.tsx";
-import type { Data } from "./model.ts";
+import { retainedText, type Data } from "./model.ts";
 export default function Report({
   data,
   revision,
@@ -81,11 +81,8 @@ export default function Report({
       )}
       <h2>臺北市 · 資料快照</h2>
       <p>雙北資料組合識別碼 {revision}</p>
-      {data.retained?.includes("parks") && (
-        <p>
-          公園 API 暫時無法連線，沿用 {data.sources?.parks.fetched}{" "}
-          的公園資料。其他來源各自更新。
-        </p>
+      {!!data.retained?.length && (
+        <p>部分來源這次更新失敗。{retainedText(data)}。其他來源各自更新。</p>
       )}
       <p>
         資料批次 {daily}　計分版本 {data.model}　單車站資料 {data.bikeTime}

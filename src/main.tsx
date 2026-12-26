@@ -1,7 +1,7 @@
 import { ScoreLab } from "./ScoreLab.tsx";
 import { PublicPrint, savePng } from "./ScoreReport.tsx";
 import { combine, circle } from "./twin.ts";
-import { parseShare, type Share } from "./share.ts";
+import { parseShare, placeFinder, type Share } from "./share.ts";
 import { createSearch } from "./search.ts";
 import { useShareSession } from "./useShareSession.ts";
 import { Deferred, routeComponent } from "./Deferred.tsx";
@@ -42,6 +42,7 @@ import {
   project,
   district,
   unproject,
+  retainedText,
 } from "./model.ts";
 import type { Place, XY, Data, Details, Score } from "./model.ts";
 import { palette } from "./palette.ts";
@@ -106,7 +107,7 @@ function boot(data: Data) {
   const spatial = prepare(data);
   const { points, inspect } = spatial;
   const revision = data.revision ?? data.checked;
-  const index = new Map(points.map((p) => [p.id, p]));
+  const index = placeFinder(points);
   function readShare() {
     return parseShare(location.hash, index, revision, data.model);
   }
@@ -267,10 +268,10 @@ function boot(data: Data) {
           !confirm("快照已更新，要重新計算嗎？")
         )
           return;
-        const hits = points
-          .filter((p) => saved.ids.includes(p.id))
-          .sort((a, b) => saved.ids.indexOf(a.id) - saved.ids.indexOf(b.id))
-          .slice(0, 4);
+        const known: Place[] = saved.ids.flatMap(
+          (id: string) => index.get(id) ?? [],
+        );
+        const hits = [...new Set(known)].slice(0, 4);
         if (
           !hits.length ||
           saved.prefs.length !== 5 ||
@@ -583,6 +584,9 @@ function boot(data: Data) {
             {!!shared.duplicates && (
               <p>略過 {shared.duplicates} 個重複地點。</p>
             )}
+            {!!shared.moved && (
+              <p>來源更新了 {shared.moved} 個地點的座標，改用目前位置。</p>
+            )}
             {!!shared.over && (
               <p>最多可比較四地，另有 {shared.over} 個地點不會載入。</p>
             )}
@@ -844,11 +848,7 @@ function boot(data: Data) {
                 {!data.extension && (
                   <small role="status">新北資料未載入，目前只查臺北。</small>
                 )}
-                {data.retained?.includes("parks") && (
-                  <small>
-                    公園資料沿用 {data.sources?.parks.fetched.slice(0, 10)} 快照
-                  </small>
-                )}
+                {!!data.retained?.length && <small>{retainedText(data)}</small>}
                 <p>搜尋地標或點選地圖，最多比較 4 個位置。</p>
               </div>
               {picker}

@@ -21,3 +21,11 @@ schema 1，model 1.0。checked 採最早擷取時間。sources 包含 URL、筆�
 ## v1.3.0
 
 facilities 列為分類、名稱、投影公尺 x 與 y、行政區、OSM 識別。registers 依區與類別給件數。parks-area 列區名、公園面和行政區面積平方公尺。market 含區、交易別、類別、屋齡、季別、件數及可選三個分位值。缺資料不填零。 [細節與驗收範圍](LIVING.md)
+
+## 沿用圖層
+
+retained 可列出 metro、bike、food、housing 與 parks。下載時若連線失敗或內容過短，管線從正式站的完整快照取回該圖層的點位、筆數、日期與摘要，日期不更新。housing 以四個季度為一組沿用。areas 用來裁切其他圖層，不能沿用。
+
+公園以外的圖層最多沿用到擷取後七天，超過就讓工作失敗，正式站維持原狀並由 GitHub 通知。公園沒有期限，因為 GitHub 主機連不到來源，頁面會標示日期與原因。欄位改名、筆數異常等問題不沿用，直接失敗。
+
+metro-a.json 與 metro-f.json 另有 network 欄位，標示營運者。

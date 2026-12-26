@@ -346,6 +346,26 @@ export function ranking(result: ReturnType<typeof compare>) {
     };
   });
 }
+const layerNames: Record<string, string> = {
+  metro: "捷運",
+  bike: "單車",
+  parks: "公園",
+  food: "餐飲",
+  housing: "住宅",
+};
+export function retainedText(data: Data) {
+  return (
+    "沿用前版：" +
+    (data.retained ?? [])
+      .map((key) => {
+        const source =
+          data.sources?.[key === "housing" ? data.housing.periods[3] : key];
+        const day = source?.fetched.slice(0, 10);
+        return (layerNames[key] ?? key) + (day ? " " + day : "");
+      })
+      .join("、")
+  );
+}
 export function validateData(data: Data) {
   const check = data.parkCheck;
   if (

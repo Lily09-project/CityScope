@@ -1,11 +1,20 @@
 import { trip, dates, transitStops, version } from "./transit.ts";
 import { schedule } from "./transitSchedule.ts";
-export const stations = transitStops.slice(0, 10);
-export const cityOf = (s: string) => (/^(板橋站|頂溪站)/.test(s) ? "f" : "a");
+import type { City } from "./network.ts";
+const network = "trtc";
+export const stations = transitStops.filter((s) => s.network === network);
 const name = (s: string) => s.replace(/出口\d+|M4/, "");
-export function shard(city: string, walk: string) {
+const homes = new Map(stations.map((s) => [name(s.id), s.city]));
+// Unknown stations must fail. Guessing a city would mix two networks.
+export function cityOf(s: string): City {
+  const city = homes.get(name(s));
+  if (!city) throw Error("站點未涵蓋：" + s);
+  return city;
+}
+export function shard(city: City, walk: string) {
   const rows = schedule.filter((s) => cityOf(s.origin) === city);
   return {
+    network,
     city,
     walk,
     version,
@@ -25,9 +34,10 @@ export async function corridor(
   date: string,
   start: number,
   walk: string,
-  load: (city: string) => Promise<unknown>,
+  load: (city: City) => Promise<unknown>,
 ) {
-  const cities = cityOf(a) === "a" && cityOf(b) === "a" ? ["a"] : ["a", "f"];
+  // Trips outside Taipei still cross its lines.
+  const cities = new Set<City>(["a", cityOf(a), cityOf(b)]);
   const rows: typeof schedule = [];
   for (const city of cities) {
     const part = await load(city);
