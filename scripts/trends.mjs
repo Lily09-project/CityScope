@@ -2,6 +2,7 @@ import { chromium, firefox } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { choose, groups } from "../src/trendModel.ts";
 const server = process.argv[2]
   ? null
   : await preview({
@@ -163,6 +164,72 @@ try {
   assert.equal(await locate(".tr-stats").count(), 0);
   await click("重試並更新資料");
   await locate(".tr-stats").waitFor();
+  // Purchases never open on an empty chart when another group has prices.
+  const index = JSON.parse(await readFile("public/trends/index.json", "utf8")),
+    latest = index.batches.length - 2,
+    found = {};
+  for (const [id, item] of Object.entries(index.cities)) {
+    const { city, zones } = JSON.parse(
+      await readFile(
+        `public/trends/${id}-${item.sha256.slice(0, 16)}.json`,
+        "utf8",
+      ),
+    );
+    const priced = (z) =>
+      groups(z, false, 0, latest + 1).filter((g) => g.priced);
+    const some = zones.some((z) => priced(z).length);
+    for (const zone of zones) {
+      const group = choose(zone, false, {}, 0, latest);
+      if (group.instead) found.other ??= { city, zone: zone.name, group };
+      if (some && !priced(zone).length)
+        found.none ??= { city, zone: zone.name };
+    }
+    if (!some) found.nowhere ??= { city, zone: zones[0].name };
+  }
+  const buy = await browser.newPage();
+  buy.setDefaultTimeout(13000);
+  buy.on("pageerror", (e) => errors.push(e.message));
+  await buy.goto(base + "#/trends");
+  await buy.locator(".tr-stats").waitFor();
+  const kind = buy.getByLabel("住宅類型"),
+    age = buy.getByLabel("成交屋齡"),
+    dots = buy.locator(".tr-plot circle"),
+    empty = buy.locator(".tr-empty");
+  const visit = async ({ city, zone }) => {
+    await buy.getByRole("button", { name: city, exact: true }).click();
+    await buy
+      .locator(".tr-grid h2")
+      .first()
+      .filter({ hasText: city })
+      .waitFor();
+    await buy.getByLabel("行政區").first().selectOption(zone);
+  };
+  await buy.getByLabel("交易類別").selectOption("買賣");
+  await visit(found.other);
+  const { group } = found.other;
+  assert.equal(await kind.inputValue(), group.category);
+  assert.equal(await age.inputValue(), group.age);
+  assert((await dots.count()) > 0);
+  await buy.getByText("沒有可公開的價格，先顯示資料較完整的").waitFor();
+  // A group picked by hand stays, with a way back to one that has prices.
+  await age.selectOption(group.instead.age);
+  await kind.selectOption(group.instead.category);
+  await age.selectOption(group.instead.age);
+  assert.equal(await dots.count(), 0);
+  await empty.getByRole("button", { name: /^改看/ }).click();
+  assert((await dots.count()) > 0);
+  // Districts without any price point to others in the same city.
+  await visit(found.none);
+  await empty.getByText("價格較完整的行政區").waitFor();
+  await empty.getByRole("button").first().click();
+  assert((await dots.count()) > 0);
+  // Once a district is pinned, every other one is compared on the same group.
+  const pinned = [await kind.inputValue(), await age.inputValue()];
+  await buy.getByRole("button", { name: /^固定/ }).click();
+  await visit(found.nowhere);
+  assert.deepEqual([await kind.inputValue(), await age.inputValue()], pinned);
+  await buy.getByRole("button", { name: /^移除/ }).click();
+  await empty.getByText("請改選其他縣市").waitFor();
   // Without the reliability file the prices still show.
   const plain = await browser.newPage();
   await plain.route("**/trends/quality.json", (r) => r.abort());
