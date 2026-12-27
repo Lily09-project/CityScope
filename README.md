@@ -6,7 +6,7 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.8.0**　買賣行情拉長到 5 年，並標示每季的登錄完整度。居住成本可並排比較二到四處，選址會指出哪個條件擋下最多地點。手機操作、載入速度與深色模式也一併改善。[完整更新](CHANGELOG.md)
+> **v1.9.0**　通勤頁可試算桃園捷運機場線 22 站到雙北 10 站的時間，逐段列出時刻。趨勢頁切到買賣時，會直接顯示有價格的一組資料。[完整更新](CHANGELOG.md)
 >
 > [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
 
@@ -21,7 +21,7 @@
 | [選址](https://lily09-project.github.io/CityScope/#/recommend) | 用一句話或表單列出條件，找出符合的格子，再看哪個條件最嚴 | [選址與助理](docs/ASSISTANT.md) |
 | [居住](https://lily09-project.github.io/CityScope/#/living) | 比較各處每月總支出，查設施、空品、音量與車位 | [居住成本](docs/LIVING.md) · [音量](docs/NOISE.md) · [車位](docs/PARKING.md) |
 | [區域探索](https://lily09-project.github.io/CityScope/#/areas) | 依行政區、類型或名稱找捷運出口、單車站、公園與格點，直接加入比較 | [新北涵蓋](docs/NEW_TAIPEI.md) |
-| [通勤](https://lily09-project.github.io/CityScope/#/commute) | 比較步行、捷運與部分公車的逐段時間，估算每週負擔 | [通勤試辦](docs/COMMUTE.md) |
+| [通勤](https://lily09-project.github.io/CityScope/#/commute) | 比較步行、捷運與部分公車的逐段時間，估算每週負擔。另可試算桃園捷運機場線到雙北 | [通勤試辦](docs/COMMUTE.md) · [機場線](docs/TRANSIT.md) |
 | [趨勢](https://lily09-project.github.io/CityScope/#/trends) | 比較 22 縣市 368 區的買賣與租金行情，查看每季登錄了多少、數字能不能信 | [全臺趨勢](docs/TRENDS.md) |
 | [資料與方法](https://lily09-project.github.io/CityScope/#/data) | 查每個來源的日期、採用率與缺漏 | [來源](docs/SOURCES.md) |
 
