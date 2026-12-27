@@ -77,4 +77,10 @@
 | [桃園捷運公司各站時刻表](https://www.tymetro.com.tw/tymetro-new/tw/_pages/travel-guide/timetable.html) | 內容最新，但網站聲明須經同意或在合理範圍內才能利用。整份轉載不符合，不採用。                                                                                    |
 | [交通部 TDX](https://tdx.transportdata.tw/api-service/swagger/) 桃園捷運                               | 以瀏覽器訪客身分查看：22 站、166 份分平日與假日的時刻表，來源更新日 2026-12-26。普通車與直達車的站間行駛秒數沒有缺值。39 個出入口都有座標。內容足以做跨市試算。 |
 
-程式介接 TDX 需要會員的 Client ID 與 Secret。金鑰只放在本機 .local 資料夾，不進版本庫。取得前不建立桃園試算。
+最後採用 TDX 的時刻表，2026-12-27 查核並取用。
+
+- **取得方式**：以訪客模式在 [API 頁面](https://tdx.transportdata.tw/api-service/swagger/basic/)查詢。平臺規定訪客限用瀏覽器、限基礎服務、每日 20 次，所以沒有自動更新。頁面的 $top 預設為 30，要調高才會回傳全部。
+- **授權**：[利用條款](https://tdx.transportdata.tw/term)允許免審核資料重製、改作與散布，須標示來源為「交通部運輸資料流通服務平臺」或資料來源單位。
+- **其他開放資料**：政府資料開放平臺的[站別時刻表](https://data.gov.tw/dataset/128391)已下架。[站間運行時間](https://data.gov.tw/dataset/76721)仍可下載，但與現行時刻表逐班比對只有 57% 相同（TDX 的版本為 88%），[發車班距](https://data.gov.tw/dataset/128392)停在 2018 年，都沒有採用。
+
+計算方式與核對結果見 [捷運與公車試辦行程](TRANSIT.md)。

@@ -151,14 +151,23 @@ try {
   await p.unroute("**/walk.bin");
   await click("重試通勤資料");
   await q(".tripDetail").waitFor();
-  await p.getByText("雙北捷運走廊試算", { exact: true }).click();
-  await p.route("**/metro-f.json", (r) => r.fulfill({ body: "{}" }), {
-    times: 1,
-  });
+  await p.getByText("桃園、雙北捷運試算", { exact: true }).click();
+  const [from, to] = [p.getByLabel("走廊起點"), p.getByLabel("走廊終點")];
+  // The airport line works on its own, even while the city files are broken.
+  await p.route("**/metro-*.json", (r) => r.fulfill({ body: "{}" }));
+  await to.selectOption({ label: "臺北 · A1 台北車站" });
+  await click("核對走廊旅次");
+  await p.getByText("約 73 分鐘，09:13 抵達").waitFor();
+  await to.selectOption({ label: "臺北 · 忠孝新生站出口2" });
   await click("核對走廊旅次");
   await p.getByText(/缺少相符的城市資料/).waitFor();
+  await p.unroute("**/metro-*.json");
   await click("核對走廊旅次");
-  await p.getByText(/共 [0-9]+ 秒 · 站內/).waitFor();
+  await p.getByText("約 92 分鐘，09:32 抵達").waitFor();
+  await p.getByText("北捷台北車站").waitFor();
+  await from.selectOption({ label: "新北 · 板橋站出口1" });
+  await click("核對走廊旅次");
+  await p.getByText(/^約 [0-9]+ 分鐘，08:[0-9]+ 抵達$/).waitFor();
   assert.deepEqual(errors, []);
   console.log({
     url,

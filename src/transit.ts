@@ -73,14 +73,14 @@ const connections: [string, string, number][] = [
   ["1005700060", "東門站出口1", 30],
   ["1065600420", "大安森林公園站出口1", 152],
 ];
-type Leg = {
+export type Leg = {
   kind: "walk" | "wait" | "ride";
   from: string;
   to: string;
   line: string;
   seconds: number;
 };
-type Route = { legs: Leg[]; seconds: number; estimated: boolean };
+export type Route = { legs: Leg[]; seconds: number; estimated: boolean };
 type Candidate = Route & {
   node: string;
   previous: string;
