@@ -4,7 +4,7 @@ import { Areas } from "./Areas.tsx";
 import { circle } from "./twin.ts";
 import { loadSnapshot, type Snapshot } from "./snapshot.ts";
 import { parseShare, placeFinder, type Share } from "./share.ts";
-import { createSearch } from "./search.ts";
+import { lazySearch } from "./search.ts";
 import { useShareSession } from "./useShareSession.ts";
 import { Deferred, routeComponent } from "./Deferred.tsx";
 import { useMemo, useEffect, useRef, useState } from "react";
@@ -128,17 +128,9 @@ function createWorld({ data, pending }: Snapshot, previous?: World | null) {
   function readShare() {
     return parseShare(location.hash, index, revision, data.model);
   }
-  // Naming the district of every place is only needed once someone types.
-  let search: ReturnType<typeof createSearch> | undefined;
-  function findPlaces(query: string) {
-    if (!query.trim())
-      return { items: points.slice(0, 30), approximate: false };
-    search ??= createSearch(
-      points,
-      new Map(points.map((p) => [p.id, district(data, p.xy)])),
-    );
-    return search(query);
-  }
+  const { find: findPlaces, warm } = lazySearch(points, (p) =>
+    district(data, p.xy),
+  );
   const suggested = ["大安森林公園", "中山站出口1"]
     .map((s) => points.find((p) => p.name === s)!)
     .filter(Boolean);
@@ -158,6 +150,7 @@ function createWorld({ data, pending }: Snapshot, previous?: World | null) {
     index,
     readShare,
     findPlaces,
+    warm,
     examples,
     daily,
     parkDate,
@@ -175,7 +168,8 @@ type World = {
   revision: string;
   index: ReturnType<typeof placeFinder>;
   readShare: () => Share | null;
-  findPlaces: ReturnType<typeof createSearch>;
+  findPlaces: ReturnType<typeof lazySearch>["find"];
+  warm: ReturnType<typeof lazySearch>["warm"];
   examples: Place[];
   daily: string;
   parkDate: string;
@@ -298,6 +292,18 @@ function Root() {
       if (!latest) setFailed(true);
     });
   }, [wanted]);
+  // Get the search ready while nothing else is happening, a few places at a time.
+  useEffect(() => {
+    if (!world || world.pending) return;
+    let timer = 0;
+    const step = () => {
+      const end = performance.now() + 8;
+      if (!world.warm(() => performance.now() < end))
+        timer = window.setTimeout(step, 30);
+    };
+    timer = window.setTimeout(step, 600);
+    return () => clearTimeout(timer);
+  }, [world]);
   // A shared link can point at either city, so it is read once both are known.
   const ready = world && !(world.pending && hash.startsWith("#/compare?"));
   return (

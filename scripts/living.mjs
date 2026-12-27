@@ -144,7 +144,28 @@ try {
     .getByText(/起 30 日均值/)
     .first()
     .waitFor();
-  assert.match(await q(".living").innerText(), /PM2.5 [0-9.]+ μg/);
+  assert.match(await q(".living").innerText(), /PM2.5\s+[0-9.]+ μg/);
+  // Every candidate has its own column, and the shortcuts reach each section.
+  for (const name of ["行政區名錄", "區域行情", "最近測站的音量"]) {
+    const table = p.getByRole("region", { name, exact: true });
+    assert.equal(await table.locator("thead th").count(), 3, name);
+    assert.doesNotMatch(await table.innerText(), /…/, name);
+  }
+  const jumps = p.getByRole("group", { name: "跳到本頁段落" });
+  for (const title of await jumps.getByRole("button").allInnerTexts()) {
+    await jumps.getByRole("button", { name: title, exact: true }).click();
+    assert.equal(
+      await p.evaluate(() => document.activeElement.textContent),
+      title,
+    );
+    assert(
+      await p.evaluate(() => {
+        const box = document.activeElement.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight;
+      }),
+      title,
+    );
+  }
   await p.getByLabel("住房月付").first().fill("17999");
   await click("載入雙地範例");
   await click("回到已選地點");
@@ -222,7 +243,11 @@ try {
   await q(".metric").first().waitFor();
   await p.unroute("**/market.json");
   await click("資料無法載入，重試");
-  await q(".living section:nth-of-type(3) article").first().waitFor();
+  await p
+    .getByRole("region", { name: "區域行情", exact: true })
+    .getByText(/ 筆$/)
+    .first()
+    .waitFor();
   await p.getByRole("link", { name: "通勤", exact: true }).click();
   await p.getByText("試算住房與通勤月支出", { exact: true }).click();
   // 2,047 seconds from the route.

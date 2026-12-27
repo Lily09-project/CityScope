@@ -24,7 +24,8 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   const noise = page.locator('section[aria-label="環境音量"]');
   await page.goto(base + "#/living");
-  await noise.locator("article").first().waitFor();
+  const level = noise.getByText(/^\d+\.\d\d$/).first();
+  await level.waitFor();
   const select = page.getByLabel("測點性質");
   const general = await noise.innerText();
   assert.match(general, /夜間/);
@@ -49,7 +50,7 @@ try {
   });
   await page.reload();
   await page.getByText("重新載入音量季報").click();
-  await noise.locator("article").first().waitFor();
+  await level.waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Taipei quarterly report, both types, three time periods, retry passed",

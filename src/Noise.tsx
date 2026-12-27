@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Details } from "./model.ts";
+import { SideBySide } from "./SideBySide.tsx";
 import { noiseKinds, noiseRows, closestNoise } from "./noiseData.ts";
 
 export default function Noise({ list }: { list: Details[] }) {
@@ -26,6 +27,9 @@ export default function Noise({ list }: { list: Details[] }) {
       });
     return () => abort.abort();
   }, [retry]);
+  const nearest = list.map((detail) =>
+    rows ? closestNoise(rows, detail, kind) : undefined,
+  );
   return (
     <section aria-label="環境音量">
       <div className="costHead">
@@ -43,36 +47,42 @@ export default function Noise({ list }: { list: Details[] }) {
       <p>臺北市 · 115 年第 2 季 · dB(A)</p>
       {failed ? (
         <button onClick={() => setRetry(retry + 1)}>重新載入音量季報</button>
-      ) : !rows ? (
-        <p role="status">正在讀取音量季報…</p>
       ) : (
-        <div className="costGrid">
-          {list.map((detail, i) => {
-            const nearest = closestNoise(rows, detail, kind);
-            return (
-              <article key={detail.p.id}>
-                <h3>
-                  {String.fromCharCode(65 + i)}　{detail.area ?? "範圍外"}
-                </h3>
-                {nearest ? (
-                  <>
-                    <p>
-                      {nearest.name} · 直線約 {nearest.metres} m
-                    </p>
-                    {["日間", "晚間", "夜間"].map((time, j) => (
-                      <div className="nearRow" key={time}>
-                        <span>{time}</span>
-                        <b>{nearest.levels[j].toFixed(2)} dB(A)</b>
-                      </div>
-                    ))}
-                  </>
-                ) : (
-                  <p>此地點未涵蓋，沒有可比較的測站。</p>
-                )}
-              </article>
-            );
-          })}
-        </div>
+        <>
+          {!rows && (
+            <p role="status" className="unseen">
+              正在讀取音量季報…
+            </p>
+          )}
+          <SideBySide
+            label="最近測站的音量"
+            corner="dB(A)"
+            heads={list.map(({ area }) => area ?? "範圍外")}
+            rows={[
+              [
+                "最近測站",
+                nearest.map((n) =>
+                  n ? (
+                    <>
+                      {n.name}
+                      <small>約 {n.metres.toLocaleString()} m</small>
+                    </>
+                  ) : rows ? (
+                    "此地點未涵蓋"
+                  ) : (
+                    "…"
+                  ),
+                ),
+              ],
+              ...["日間", "晚間", "夜間"].map((time, j): [string, string[]] => [
+                time,
+                nearest.map((n) =>
+                  n ? n.levels[j].toFixed(2) : rows ? "—" : "…",
+                ),
+              ]),
+            ]}
+          />
+        </>
       )}
       <small>
         各列顯示最近同類測站的季報音量。與測點距離越遠，周邊條件差異可能越大。無法推算住宅室內音量。

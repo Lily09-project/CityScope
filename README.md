@@ -79,7 +79,7 @@
 
 ## 技術架構
 
-Python 清洗公開資料、轉換座標、聚合住宅與餐飲。React、Leaflet、TypeScript 和 proj4 在瀏覽器建立空間索引及計算分數。Vite 建置相對路徑的靜態網站，GitHub Actions 執行測試及 Pages 部署。
+Python 清洗公開資料、轉換座標、聚合住宅與餐飲。React、Leaflet 和 TypeScript 在瀏覽器建立空間索引及計算分數。Vite 建置相對路徑的靜態網站，GitHub Actions 執行測試及 Pages 部署。
 
 ## 快速開始
 

@@ -104,3 +104,30 @@ export function createSearch(
     return { items, approximate: items.length > 0 };
   };
 }
+
+/** Names the district of each place in small steps, or all at once if asked early. */
+export function lazySearch(
+  points: Place[],
+  area: (p: Place) => string | null | undefined,
+) {
+  const areas = new Map<string, string | null | undefined>();
+  let search: ReturnType<typeof createSearch> | undefined;
+  let done = 0;
+  function warm(more: () => boolean = () => true) {
+    while (done < points.length && more()) {
+      const p = points[done++];
+      areas.set(p.id, area(p));
+    }
+    if (done === points.length) search ??= createSearch(points, areas);
+    return !!search;
+  }
+  return {
+    warm,
+    find(query: string) {
+      if (!query.trim())
+        return { items: points.slice(0, 30), approximate: false };
+      warm();
+      return search!(query);
+    },
+  };
+}
