@@ -9,7 +9,8 @@ const url =
   "http://127.0.0.1:" + server.httpServer.address().port + "/";
 const browser = await chromium.launch({
   channel:
-    process.platform === "win32" ? "chrome" : process.env.BROWSER_CHANNEL,
+    process.env.BROWSER_CHANNEL ??
+    (process.platform === "win32" ? "chrome" : undefined),
 });
 try {
   for (const width of [1440, 375]) {
@@ -75,6 +76,29 @@ try {
     .waitFor();
   assert.equal(await fallback.locator(".metric").count(), 4);
   console.log("invalid extension isolated");
+
+  const retry = await browser.newPage();
+  const retryErrors = [];
+  retry.on("pageerror", (e) => retryErrors.push(e.message));
+  let attempts = 0;
+  await retry.route("**/taipei.json", (r) => {
+    attempts++;
+    return attempts === 1 ? r.abort("internetdisconnected") : r.continue();
+  });
+  await retry.goto(url, { waitUntil: "domcontentloaded" });
+  const initialDocument = await retry.evaluate(() => performance.timeOrigin);
+  const error = retry
+    .getByRole("alert")
+    .filter({ hasText: "無法載入臺北市資料" });
+  await error.getByRole("button", { name: "重試" }).click();
+  await retry.locator(".picker input").waitFor();
+  assert.equal(attempts, 2);
+  assert.equal(
+    await retry.evaluate(() => performance.timeOrigin),
+    initialDocument,
+  );
+  assert.deepEqual(retryErrors, []);
+  console.log("Taipei snapshot retries in the same document");
 } finally {
   await browser.close();
   await server?.close();

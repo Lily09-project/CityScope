@@ -623,8 +623,14 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
           公尺至首站，另比較直接步行。只在選定入口及班表內尋找較快方案。私人位置若無法接入，請改選已驗證入口。
         </p>
         <p>
-          路網 {g.version} · 班表 {version} · 歷史服務日 {dates.join(" / ")} ·
-          臺灣時間
+          路網{" "}
+          <time dateTime={g.version}>
+            {new Date(g.version).toLocaleString("zh-TW", {
+              timeZone: "Asia/Taipei",
+              hour12: false,
+            })}
+          </time>{" "}
+          · 班表 {version} · 歷史服務日 {dates.join(" / ")} · 臺灣時間
         </p>
       </details>
     </section>

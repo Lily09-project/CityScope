@@ -15,13 +15,21 @@ const get = (file: string) =>
     if (!r.ok) throw Error("下載失敗");
     return r.json();
   });
+function downloadSnapshot() {
+  const early = window.early;
+  // A retry must start a fresh request even if the first download was preloaded.
+  delete window.early;
+  return (
+    early ?? {
+      taipei: get(folder + "taipei.json"),
+      region: get(folder + "newtaipei.json"),
+    }
+  );
+}
 // Taipei is usable by itself. New Taipei follows, or is reported as missing.
 export async function loadSnapshot(
   show: (snapshot: Snapshot) => void,
-  source = window.early ?? {
-    taipei: get(folder + "taipei.json"),
-    region: get(folder + "newtaipei.json"),
-  },
+  source = downloadSnapshot(),
 ) {
   const region = Promise.resolve(source.region).catch(() => null);
   const taipei: Data = unpack(await source.taipei);
