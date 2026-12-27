@@ -1,9 +1,14 @@
 import type { CSSProperties } from "react";
-import { best, type City, type Manifest, type Quality } from "./trendModel.ts";
+import {
+  amount,
+  best,
+  type City,
+  type Manifest,
+  type Quality,
+} from "./trendModel.ts";
 
 const share = (n: number | null) =>
   n === null ? "—" : Math.round(n * 100) + "%";
-const count = (n: number) => n.toLocaleString("zh-TW");
 const paint = (n: number) => ({ "--fill": n }) as CSSProperties;
 
 /** How complete, how stable and how widespread the published figures are. */
@@ -41,8 +46,7 @@ export default function TrendQuality({
         ? "最多 " + n + " 件，還差 " + (30 - n) + " 件"
         : "不到 10 件";
   return (
-    <section className="tr-panel tr-quality">
-      <h2>這些數字有多可靠</h2>
+    <div className="tr-quality">
       <h3>最新幾季還會補登</h3>
       <p>
         一季的檔案公布時，很多交易還沒登錄，後面幾季的檔案才會補上。以下是
@@ -70,11 +74,11 @@ export default function TrendQuality({
         ))}
       </div>
       <p>
-        全臺{kindName}的 {count(groups)} 組價格中，剛公布時只有{" "}
-        {count(ready[0])} 組件數足夠，中位數和四季後通常相差{" "}
+        全臺{kindName}的 {amount(groups)} 組價格中，剛公布時只有{" "}
+        {amount(ready[0])} 組件數足夠，中位數和四季後通常相差{" "}
         {moves[0][0].toFixed(1)}
         %，十組約有一組超過 {moves[0][1].toFixed(1)}%。再過一季有{" "}
-        {count(ready[1])} 組，通常相差 {moves[1][0].toFixed(1)}%。
+        {amount(ready[1])} 組，通常相差 {moves[1][0].toFixed(1)}%。
       </p>
       <h3>官方檔案有沒有改過</h3>
       {checks.length ? (
@@ -97,7 +101,7 @@ export default function TrendQuality({
                           q.replace("S", " Q") + " 有 " + d + "／" + n + " 組",
                       )
                       .join("、") + "統計因此更動。"
-                  : count(total) + " 組統計與先前相同。"}
+                  : amount(total) + " 組統計與先前相同。"}
               </li>
             );
           })}
@@ -188,6 +192,6 @@ export default function TrendQuality({
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }

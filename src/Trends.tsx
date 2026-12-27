@@ -1,6 +1,7 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { Download, Plus, TrendingUp, X } from "lucide-react";
 import {
+  amount,
   lease,
   purchase,
   ages,
@@ -28,8 +29,7 @@ type History = {
   values: Array<TrendRow | undefined>;
   zone: Zone;
 };
-const fmt = (x: number | undefined | null) =>
-  x == null ? "—" : x.toLocaleString("zh-TW", { maximumFractionDigits: 2 });
+const fmt = (x: number | undefined | null) => (x == null ? "—" : amount(x));
 const pct = (x: number | undefined) =>
   x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1) + "%";
 const difference = (a?: number | null, b?: number | null) =>
@@ -48,19 +48,55 @@ const preferred: Record<string, string> = {
   d: "東區",
   e: "左營區",
 };
+/** A long section. While it is closed its content does not exist yet. */
+function Fold({
+  title,
+  hint,
+  tall,
+  open,
+  set,
+  children,
+}: {
+  title: string;
+  /** Usual height in pixels when open, without padding, held until the section is laid out. */
+  tall: number;
+  hint?: ReactNode;
+  open: boolean;
+  set: (open: boolean) => void;
+  children: () => ReactNode;
+}) {
+  return (
+    <details
+      className="tr-panel tr-fold"
+      style={{ "--tall": tall + "px" } as CSSProperties}
+      open={open}
+      onToggle={(e) => {
+        if (e.currentTarget.open !== open) set(e.currentTarget.open);
+      }}
+    >
+      <summary>
+        <h2>{title}</h2>
+        {hint && <small>{hint}</small>}
+      </summary>
+      {open && children()}
+    </details>
+  );
+}
 function Select({
   name,
   value,
   list,
   set,
+  className,
 }: {
+  className?: string;
   name: string;
   value: string;
   list: string[];
   set: (s: string) => void;
 }) {
   return (
-    <label>
+    <label className={className}>
       {name}
       <select value={value} onChange={(e) => set(e.target.value)}>
         {list.map((o) => (
@@ -186,6 +222,15 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     [picked, setPicked] = useState<Partial<Group>>({}),
     [quality, setQuality] = useState<Quality>(),
     [pins, setPins] = useState<Picked[]>([]);
+  // Long sections start closed on phones and keep their state between cities.
+  const [folds, setFolds] = useState<Record<string, boolean>>({}),
+    [wide] = useState(() => matchMedia("(min-width: 821px)").matches);
+  const fold = (title: string, tall: number) => ({
+    title,
+    tall,
+    open: folds[title] ?? wide,
+    set: (open: boolean) => setFolds((now) => ({ ...now, [title]: open })),
+  });
   // Quarters picked by the reader. Until then the longest useful range is shown.
   const [pickedStart, setStart] = useState(0),
     [pickedEnd, setEnd] = useState(-1),
@@ -261,6 +306,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
   const end = Math.max(low, pickedEnd < 0 ? newest - 1 : pickedEnd),
     start = Math.min(end, Math.max(low, pickedStart));
   const known = registered(quality, key, rent, end);
+  const fresh = registered(quality, key, rent, newest);
   const early = periods.map((_, i) => {
     const n = registered(quality, key, rent, i);
     return n !== null && n < 0.8;
@@ -293,26 +339,28 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     if (unmapped.includes(city)) return "無可對應的分區行情";
     return "無資料或未滿 10 件";
   }
-  const table = history.flatMap(({ values, label, zone }, index) =>
-    values.flatMap((r, i) =>
-      i < start || i > end
-        ? []
-        : [
-            [
-              label,
-              periods[i],
-              fmt(r?.[3]),
-              fmt(r?.[4]),
-              fmt(r?.[5]),
-              fmt(r?.[6]),
-              pct(change(r, values[i - 1])),
-              pct(change(r, values[i - 4])),
-              zone.code,
-              reason(view[index].city, i, r),
+  // Called when the table is open or downloaded.
+  const table = () =>
+    history.flatMap(({ values, label, zone }, index) =>
+      values.flatMap((r, i) =>
+        i < start || i > end
+          ? []
+          : [
+              [
+                label,
+                periods[i],
+                fmt(r?.[3]),
+                fmt(r?.[4]),
+                fmt(r?.[5]),
+                fmt(r?.[6]),
+                pct(change(r, values[i - 1])),
+                pct(change(r, values[i - 4])),
+                zone.code,
+                reason(view[index].city, i, r),
+              ],
             ],
-          ],
-    ),
-  );
+      ),
+    );
   const right = last < 0 ? schoolYears.length - 1 : last;
   const summary = history.map(({ label, values, zone }) => [
     label,
@@ -346,11 +394,17 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     schoolYears[right] + " 學年",
     "國小數差",
   ];
+  function visit(id: string) {
+    if (id === key) return;
+    setRegion(undefined);
+    setName("");
+    setKey(id);
+  }
   function download() {
     const rows = [
       [category, bucket, unit, manifest!.boundary],
       title,
-      ...table,
+      ...table(),
       [],
       columns,
       ...summary,
@@ -477,18 +531,27 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
         </button>
       </div>
       {manifest && (
+        <Select
+          className="tr-city"
+          name="縣市"
+          value={manifest.cities[key].city}
+          list={Object.values(manifest.cities).map((c) => c.city)}
+          set={(city) =>
+            visit(
+              Object.entries(manifest.cities).find(
+                ([, c]) => c.city === city,
+              )![0],
+            )
+          }
+        />
+      )}
+      {manifest && (
         <div className="tr-cities">
           {Object.entries(manifest.cities).map(([id, c]) => (
             <button
               key={id}
               aria-pressed={key === id}
-              onClick={() => {
-                if (id !== key) {
-                  setRegion(undefined);
-                  setName("");
-                  setKey(id);
-                }
-              }}
+              onClick={() => visit(id)}
             >
               {c.city}
             </button>
@@ -725,91 +788,118 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
             </p>
             {grid("兩期變化", columns, summary)}
           </section>
-          <section className="tr-panel">
-            <h2>逐季明細 · {unit}</h2>
-            <p>
-              季變化比上季，年變化比去年同季。分母採同一行政區、類型及屋齡的有效登錄件數。成交組成可能改變，無法由此推算個別住宅漲幅。
-            </p>
-            <p role="status">
-              {history.length > 1
-                ? "同房型、屋齡與季別，所有選區均有中位數的共同季度共 " +
-                  comparable.length +
-                  " 季" +
-                  (comparable.length
-                    ? "（" + comparable.join("、") + "）"
-                    : "，請調整條件")
-                : "固定此區後再選其他區，可檢查共同季度。"}{" "}
-            </p>
-            {history.map((h, j) => (
-              <p key={h.zone.code}>
-                {h.label} · {periods[end]}
-                {"　"}
-                {reason(view[j].city, end, h.values[end])}
-              </p>
-            ))}
-            {grid("逐季明細", title, table)}
-          </section>
+          <Fold
+            {...fold("逐季明細", 673)}
+            hint={periods[start] + " 至 " + periods[end] + " · " + unit}
+          >
+            {() => (
+              <>
+                <p>
+                  季變化比上季，年變化比去年同季。分母採同一行政區、類型及屋齡的有效登錄件數。成交組成可能改變，無法由此推算個別住宅漲幅。
+                </p>
+                <p role="status">
+                  {history.length > 1
+                    ? "同房型、屋齡與季別，所有選區均有中位數的共同季度共 " +
+                      comparable.length +
+                      " 季" +
+                      (comparable.length
+                        ? "（" + comparable.join("、") + "）"
+                        : "，請調整條件")
+                    : "固定此區後再選其他區，可檢查共同季度。"}{" "}
+                </p>
+                {history.map((h, j) => (
+                  <p key={h.zone.code}>
+                    {h.label} · {periods[end]}
+                    {"　"}
+                    {reason(view[j].city, end, h.values[end])}
+                  </p>
+                ))}
+                {grid("逐季明細", title, table())}
+              </>
+            )}
+          </Fold>
           {quality ? (
-            <TrendQuality
-              manifest={manifest}
-              quality={quality}
-              id={key}
-              region={region}
-              rent={rent}
-              periods={periods}
-            />
+            <Fold
+              {...fold("這些數字有多可靠", 1633)}
+              hint={
+                fresh !== null && (
+                  <>
+                    {region.city} {periods[newest]} 的{deal}約只登錄最後件數的{" "}
+                    {Math.round(fresh * 100)}%
+                  </>
+                )
+              }
+            >
+              {() => (
+                <TrendQuality
+                  manifest={manifest}
+                  quality={quality}
+                  id={key}
+                  region={region}
+                  rent={rent}
+                  periods={periods}
+                />
+              )}
+            </Fold>
           ) : (
             <p>登錄完整度與涵蓋率尚未載入。</p>
           )}
-          <section className="tr-panel">
-            <h2>全臺資料範圍</h2>
-            <p>
-              行情統計 {periods[0]} 至 {periods.at(-1)}{" "}
-              任一季達門檻的區數，國小採 {schoolYears.at(-1)}{" "}
-              學年。缺少名錄紀錄時保留空值。設施、空品無共同歷史快照，通勤、費用及推薦僅限雙北試點。僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
-            </p>
-            {grid(
-              "城市涵蓋",
-              [
-                "城市",
-                "行政區",
-                "行情",
-                "國小",
-                "設施與公園",
-                "空品",
-                "交通、步行、格網",
-              ],
-              Object.entries(manifest.cities).map(([id, c]) => [
-                c.city,
-                String(c.zones),
-                c.samples +
-                  " 區有件數 · " +
-                  c.prices +
-                  " 區有價格" +
-                  (c.missingRent.length
-                    ? " · 缺 " + c.missingRent.length + " 季租檔"
-                    : ""),
-                c.schools + " 區有名錄",
-                ...Array(3).fill(
-                  ["a", "f"].includes(id) ? "部分涵蓋" : "未整合",
-                ),
-              ]),
+          <Fold
+            {...fold("全臺資料範圍", 665)}
+            hint="22 縣市各有哪些資料、統計口徑"
+          >
+            {() => (
+              <>
+                <p>
+                  行情統計 {periods[0]} 至 {periods.at(-1)}{" "}
+                  任一季達門檻的區數，國小採 {schoolYears.at(-1)}{" "}
+                  學年。缺少名錄紀錄時保留空值。設施、空品無共同歷史快照，通勤、費用及推薦僅限雙北試點。僅比較共同指標，不加權、不改動選址排名。其他圖層限原服務範圍，缺值不代表設施不存在。
+                </p>
+                {grid(
+                  "城市涵蓋",
+                  [
+                    "城市",
+                    "行政區",
+                    "行情",
+                    "國小",
+                    "設施與公園",
+                    "空品",
+                    "交通、步行、格網",
+                  ],
+                  Object.entries(manifest.cities).map(([id, c]) => [
+                    c.city,
+                    String(c.zones),
+                    c.samples +
+                      " 區有件數 · " +
+                      c.prices +
+                      " 區有價格" +
+                      (c.missingRent.length
+                        ? " · 缺 " + c.missingRent.length + " 季租檔"
+                        : ""),
+                    c.schools + " 區有名錄",
+                    ...Array(3).fill(
+                      ["a", "f"].includes(id) ? "部分涵蓋" : "未整合",
+                    ),
+                  ]),
+                )}
+                <p>
+                  交易季採民國年。住宅限住家用且無備註，買賣排除無法拆價的車位，租賃限已申報之有效租期。名錄不能代表學區或可入學名額。
+                </p>
+              </>
             )}
-            <p>
-              交易季採民國年。住宅限住家用且無備註，買賣排除無法拆價的車位，租賃限已申報之有效租期。名錄不能代表學區或可入學名額。
-            </p>
-            <p>
-              <a href="https://plvr.land.moi.gov.tw/DownloadOpenData">
-                內政部實價登錄
-              </a>{" "}
-              · <a href="https://data.gov.tw/dataset/6087">教育部國小名錄</a> ·{" "}
-              <a href="https://maps.nlsc.gov.tw/">
-                國土測繪中心 {manifest.boundary}
-              </a>{" "}
-              · <a href="./trends/index.json">批次清單</a> ·{" "}
-              <a href="https://data.gov.tw/license">政府資料開放授權條款</a>
-            </p>
-          </section>
+          </Fold>
+          <p className="tr-sources">
+            資料來源：
+            <a href="https://plvr.land.moi.gov.tw/DownloadOpenData">
+              內政部實價登錄
+            </a>{" "}
+            · <a href="https://data.gov.tw/dataset/6087">教育部國小名錄</a> ·{" "}
+            <a href="https://maps.nlsc.gov.tw/">
+              國土測繪中心 {manifest.boundary}
+            </a>{" "}
+            · <a href="./trends/index.json">批次清單</a> ·{" "}
+            <a href="https://data.gov.tw/license">政府資料開放授權條款</a>
+          </p>
         </>
       )}
     </section>

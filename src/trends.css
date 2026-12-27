@@ -138,6 +138,44 @@
 .tr-tags {
   font-size: 13px;
 }
+.tr-page details.tr-fold {
+  margin: 0;
+  background: var(--tr-box);
+  font-size: inherit;
+}
+/* Lay out what is below the screen after the first view, not with it. */
+.tr-fold[open] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--tall);
+}
+.tr-fold summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 44px;
+}
+.tr-fold summary::before {
+  content: "＋";
+  color: var(--blue);
+}
+.tr-fold[open] > summary::before {
+  content: "－";
+}
+.tr-fold summary small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.tr-quality {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.tr-city {
+  display: none;
+}
 .tr-color0 {
   color: var(--blue);
 }
@@ -182,6 +220,11 @@
   }
   .tr-panel {
     padding: 14px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 380px;
+  }
+  .tr-fold {
+    contain-intrinsic-size: auto 92px;
   }
   .tr-page {
     gap: 12px;
@@ -196,7 +239,7 @@
     gap: 6px;
   }
   .tr-cities button {
-    min-width: 26%;
+    min-width: 78px;
   }
   .tr-plot text {
     font-size: 18px;
@@ -205,7 +248,28 @@
     font-size: 12px;
   }
 }
+@media (max-width: 600px) {
+  /* A list of 22 cities fits a phone better than eight rows of buttons. */
+  .tr-cities {
+    display: none;
+  }
+  .tr-city {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .tr-controls {
+    gap: 8px;
+  }
+  .tr-controls label {
+    min-width: 100px;
+  }
+}
 @media print {
+  .tr-page .tr-panel {
+    content-visibility: visible;
+  }
   .tr-scroll {
     max-height: none;
   }

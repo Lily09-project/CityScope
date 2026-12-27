@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  amount,
   best,
   change,
   checkCity,
@@ -23,6 +24,24 @@ const prices: TrendRow[] = [
   ["公寓", "30年以上", 2, 35, 20, 42, 60],
   ["公寓", "30年以上", 3, 29],
 ];
+test("figures read exactly as the browser would write them", () => {
+  const intl = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
+  let seen = 0;
+  for (const [id, { sha256 }] of Object.entries(index.cities)) {
+    const file = `public/trends/${id}-${sha256.slice(0, 16)}.json`;
+    for (const zone of JSON.parse(readFileSync(file, "utf8")).zones)
+      for (const [, , , ...values] of zone.rows as TrendRow[])
+        values.forEach((n, i) => {
+          assert.equal(amount(n), intl.format(n));
+          const less = n - (values[i - 1] ?? 0);
+          assert.equal(amount(less), intl.format(less));
+          seen++;
+        });
+  }
+  assert(seen > 10000);
+  for (const n of [0, 7, 999, 1000, -1234.5, 1234567.89, 0.1 + 0.2])
+    assert.equal(amount(n), intl.format(n));
+});
 test("comparable quarters respect missing data, sale mix, zero and sample thresholds", () => {
   const [base, now, small] = prices;
   assert.equal(change(now, base)?.toFixed(1), "5.0");
