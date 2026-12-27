@@ -240,7 +240,10 @@ try {
   await p.emulateMedia({ media: "screen" });
   await p.route("**/market.json", (r) => r.fulfill({ body: "{}" }));
   await p.reload();
-  await q(".metric").first().waitFor();
+  // The figures have placeholders from the start, so wait for the failure itself.
+  await p
+    .getByRole("button", { name: "資料無法載入，重試", exact: true })
+    .waitFor();
   await p.unroute("**/market.json");
   await click("資料無法載入，重試");
   await p
