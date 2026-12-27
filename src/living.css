@@ -50,6 +50,74 @@
 .nearRow > :last-child {
   text-align: right;
 }
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.jumps button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 20px;
+}
+.living :is(h2, h3) {
+  scroll-margin-top: 16px;
+}
+.living :is(h2, h3):focus {
+  outline: none;
+}
+/* The facility file arrives last. Hold its space so the page stays put. */
+.nearby.waiting {
+  min-height: 100vh;
+  align-content: start;
+}
+@media (min-width: 600px) {
+  .nearby article {
+    min-height: 344px;
+  }
+  .nearby.waiting {
+    min-height: 0;
+  }
+}
+.sideBySide {
+  overflow-x: auto;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.sideBySide table {
+  white-space: normal;
+}
+.sideBySide :is(th, td) {
+  min-width: 84px;
+  padding: 10px 12px;
+  text-align: right;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.sideBySide tr > :first-child {
+  min-width: 76px;
+  text-align: left;
+  font-weight: 500;
+}
+.sideBySide tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.sideBySide td > small {
+  display: block;
+  color: var(--muted);
+}
+.dark .sideBySide,
+.dark .sideBySide tr > :first-child {
+  background: #13263b;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .metric,
 .total b {
   font-size: 24px;

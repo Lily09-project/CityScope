@@ -4,6 +4,7 @@ import { project, distance } from "./model.ts";
 import Noise from "./Noise.tsx";
 import Parking from "./Parking.tsx";
 import { Costs } from "./Costs.tsx";
+import { SideBySide, letter } from "./SideBySide.tsx";
 type Facility = [string, string, number, number, string, string];
 type Market = [
   string,
@@ -47,12 +48,35 @@ function useFile<T>(name: string, valid: (v: any) => boolean) {
   }, [retry, name]);
   return {
     data,
+    failed,
     notice: failed ? (
       <button onClick={() => again(retry + 1)}>資料無法載入，重試</button>
     ) : !data ? (
-      <p role="status">正在讀取…</p>
+      // The rows below already hold the space, so this is only announced.
+      <p role="status" className="unseen">
+        正在讀取…
+      </p>
     ) : null,
   };
+}
+const sections = [
+  "附近設施",
+  "行政區名錄",
+  "區域行情",
+  "每月居住成本",
+  "臺北市路外停車",
+  "環境音量",
+  "公園面積與空品",
+];
+// The address after # names a page, so these cannot be ordinary links.
+function jump(title: string) {
+  const heading = [
+    ...document.querySelectorAll<HTMLElement>(".living h2, .living h3"),
+  ].find((h) => h.textContent === title);
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start" });
 }
 export default function Living({ list }: { list: Details[] }) {
   const registers = useFile<[string, string, number]>(
@@ -151,6 +175,31 @@ export default function Living({ list }: { list: Details[] }) {
     [sale, change] = useState(false),
     [type, select] = useState("整棟(戶)出租"),
     [age, choose] = useState("全屋齡");
+  const places = list.map(({ p, area }) => {
+    const row = parks.data?.find((r) => r[0] === area);
+    return {
+      row: row && row[1] > 0 ? row : undefined,
+      station: area
+        ? air?.rows
+            .map(([name, lat, lon, aq, pm]) => ({
+              name,
+              aq,
+              pm,
+              d: distance(p.xy, project([lon, lat])),
+            }))
+            .sort((a, b) => a.d - b.d)[0]
+        : undefined,
+    };
+  });
+  const reading = (value?: [number, number | null], unit = "") =>
+    value ? (
+      <>
+        {value[1] === null ? "不足" : value[1] + unit}
+        <small>（{value[0]}/720）</small>
+      </>
+    ) : (
+      "—"
+    );
   const rows = m.data?.filter((x) => x[1] === (sale ? "買賣" : "租賃")) ?? [];
   return (
     <div className="living">
@@ -158,6 +207,13 @@ export default function Living({ list }: { list: Details[] }) {
         比較地圖上的候選地點 · <a href="#/">變更選點</a> ·{" "}
         <a href="#/commute">帶入通勤路線試算</a>
       </p>
+      <div className="jumps" role="group" aria-label="跳到本頁段落">
+        {sections.map((title) => (
+          <button type="button" key={title} onClick={() => jump(title)}>
+            {title}
+          </button>
+        ))}
+      </div>
       <section>
         <div className="costHead">
           <h2>附近設施</h2>
@@ -166,7 +222,7 @@ export default function Living({ list }: { list: Details[] }) {
             value={kind}
             onChange={(e) => pick(e.target.value)}
           >
-            {[...new Set(f.data?.map((x) => x[0]))].map((k) => (
+            {[...new Set(f.data?.map((x) => x[0]) ?? [kind])].map((k) => (
               <option key={k}>{k}</option>
             ))}
           </select>
@@ -183,11 +239,11 @@ export default function Living({ list }: { list: Details[] }) {
           </select>
         </div>
         {f.notice}
-        {f.data && (
-          <div className="costGrid">
+        {!f.failed && (
+          <div className={"costGrid nearby" + (f.data ? "" : " waiting")}>
             {list.map(({ p, area, regionalEdge }, i) => {
-              const near = f
-                .data!.filter((r) => r[0] === kind)
+              const near = (f.data ?? [])
+                .filter((r) => r[0] === kind)
                 .map((r) => ({
                   r,
                   d: Math.hypot(r[2] - p.xy[0], r[3] - p.xy[1]),
@@ -197,10 +253,14 @@ export default function Living({ list }: { list: Details[] }) {
               return (
                 <article key={p.id}>
                   <h3>
-                    {String.fromCharCode(65 + i)}　{p.name}
+                    {letter(i)}　{p.name}
                   </h3>
                   <b className="metric">
-                    {area ? near.length + " 處標記" : "範圍外"}
+                    {!f.data
+                      ? "讀取中"
+                      : area
+                        ? near.length + " 處標記"
+                        : "範圍外"}
                   </b>
                   {area && regionalEdge < radius + 4 && (
                     <p>部分範圍超出資料邊界</p>
@@ -222,7 +282,7 @@ export default function Living({ list }: { list: Details[] }) {
                         <span>{Math.round(d)} m</span>
                       </div>
                     ))}
-                  {area && !near.length && (
+                  {f.data && area && !near.length && (
                     <small>未找到標記，實際供給待查。</small>
                   )}
                 </article>
@@ -244,35 +304,31 @@ export default function Living({ list }: { list: Details[] }) {
           全區登錄筆數與上方半徑內標記分開計算。名錄可能有延遲，醫療類別按機構名稱辨識。
         </p>
         {registers.notice}
-        {registers.data && (
-          <div className="costGrid">
-            {list.map(({ p, area }, i) => (
-              <article key={p.id}>
-                <h3>
-                  {String.fromCharCode(65 + i)}　{area ?? "範圍外"}
-                </h3>
-                {[
-                  "醫院",
-                  "診所",
-                  "藥局",
-                  "幼兒園",
-                  "國小",
-                  "國中",
-                  "一般高中",
-                  "圖書館",
-                ].map((k) => (
-                  <div key={k} className="nearRow">
-                    <span>{k}</span>
-                    <b>
-                      {registers.data!.find(
-                        (r) => r[0] === area && r[1] === k,
-                      )?.[2] ?? "無可核對資料"}
-                    </b>
-                  </div>
-                ))}
-              </article>
-            ))}
-          </div>
+        {!registers.failed && (
+          <SideBySide
+            label="行政區名錄"
+            corner="登錄筆數"
+            heads={list.map(({ area }) => area ?? "範圍外")}
+            rows={[
+              "醫院",
+              "診所",
+              "藥局",
+              "幼兒園",
+              "國小",
+              "國中",
+              "一般高中",
+              "圖書館",
+            ].map((k) => [
+              k,
+              list.map(({ area }) =>
+                registers.data
+                  ? (registers.data.find(
+                      (r) => r[0] === area && r[1] === k,
+                    )?.[2] ?? "無可核對資料")
+                  : "…",
+              ),
+            ])}
+          />
         )}
         <small>
           2026-12-23 整理 · 政府資料開放授權條款第 1 版 ·{" "}
@@ -323,45 +379,39 @@ export default function Living({ list }: { list: Details[] }) {
           )}
         </div>
         {m.notice}
-        {m.data && (
-          <div className="costGrid">
-            {list.map(({ area, p }, i) => (
-              <article key={p.id}>
-                <h3>
-                  {String.fromCharCode(65 + i)}　{area ?? "範圍外"} ·{" "}
-                  {sale ? "萬元／坪" : "元／月"}
-                </h3>
-                {["114S4", "115S1", "115S2", "115S3"].map((q) => {
-                  const r = rows.find(
-                    (v) =>
-                      v[0] === area &&
-                      v[2] === type &&
-                      v[3] === age &&
-                      v[4] === q,
-                  );
-                  return (
-                    <div className="nearRow" key={q}>
-                      <span>{q.replace("S", " Q")}</span>
-                      {r ? (
-                        <div>
-                          {r[7] !== undefined && (
-                            <>
-                              <b>{r[7].toLocaleString()}</b>
-                              <br />
-                              {r[6]}～{r[8]} ·{" "}
-                            </>
-                          )}
-                          {r[5]} 筆
-                        </div>
-                      ) : (
-                        "資料不足"
+        {!m.failed && (
+          <SideBySide
+            label="區域行情"
+            corner={sale ? "萬元／坪" : "元／月"}
+            heads={list.map(({ area }) => area ?? "範圍外")}
+            rows={["114S4", "115S1", "115S2", "115S3"].map((q) => [
+              q.replace("S", " Q"),
+              list.map(({ area }) => {
+                const r = rows.find(
+                  (v) =>
+                    v[0] === area &&
+                    v[2] === type &&
+                    v[3] === age &&
+                    v[4] === q,
+                );
+                if (!r) return m.data ? "資料不足" : "…";
+                return (
+                  <>
+                    {r[7] !== undefined && <b>{r[7].toLocaleString()}</b>}
+                    <small>
+                      {r[7] !== undefined && (
+                        <>
+                          {r[6]!.toLocaleString()}～{r[8]!.toLocaleString()}
+                          <br />
+                        </>
                       )}
-                    </div>
-                  );
-                })}
-              </article>
-            ))}
-          </div>
+                      {r[5]} 筆
+                    </small>
+                  </>
+                );
+              }),
+            ])}
+          />
         )}
         <p>
           <a href="https://plvr.land.moi.gov.tw/DownloadOpenData">
@@ -397,49 +447,48 @@ export default function Living({ list }: { list: Details[] }) {
       <section>
         <h2>公園面積與空品</h2>
         {parks.notice}
-        <div className="costGrid">
-          {list.map(({ p, area }, i) => {
-            const row = parks.data?.find((r) => r[0] === area);
-            const station = air?.rows
-              .map(([name, lat, lon, aq, pm]) => ({
-                name,
-                aq,
-                pm,
-                d: distance(p.xy, project([lon, lat])),
-              }))
-              .sort((a, b) => a.d - b.d)[0];
-            return (
-              <article key={p.id}>
-                <h3>
-                  {String.fromCharCode(65 + i)}　{area ?? "邊界外"}
-                </h3>
-                {row && row[1] > 0 ? (
+        <SideBySide
+          label="公園面積與空品"
+          corner="項目"
+          heads={list.map(({ area }) => area ?? "邊界外")}
+          rows={[
+            [
+              "公園面積",
+              places.map(({ row }) =>
+                row
+                  ? (row[1] / 10000).toFixed(1) + " 公頃"
+                  : parks.data || parks.failed
+                    ? "資料不足"
+                    : "…",
+              ),
+            ],
+            [
+              "占行政區",
+              places.map(({ row }) =>
+                row ? ((100 * row[1]) / row[2]).toFixed(2) + "%" : "—",
+              ),
+            ],
+            [
+              "最近測站",
+              places.map(({ station }) =>
+                station ? (
                   <>
-                    <b className="metric">{(row[1] / 10000).toFixed(1)} 公頃</b>
-                    已標記公園面積占區域 {((100 * row[1]) / row[2]).toFixed(2)}%
+                    {station.name}
+                    <small>約 {Math.round(station.d).toLocaleString()} m</small>
                   </>
                 ) : (
-                  "公園面積資料不足"
-                )}
-                <hr />
-                {air && station && area ? (
-                  <>
-                    <p>
-                      {station.name}測站 · 約 {Math.round(station.d)} m
-                    </p>
-                    <p>{air.start} 起 30 日均值</p>
-                    AQI {station.aq[1] ?? "不足"}（{station.aq[0]}/720 小時）
-                    <br />
-                    PM2.5 {station.pm[1] ?? "不足"} μg/m³（{station.pm[0]}/720
-                    小時）
-                  </>
-                ) : (
-                  "空品缺完整測站快照"
-                )}
-              </article>
-            );
-          })}
-        </div>
+                  "缺完整快照"
+                ),
+              ),
+            ],
+            ["AQI", places.map(({ station }) => reading(station?.aq))],
+            [
+              "PM2.5",
+              places.map(({ station }) => reading(station?.pm, " μg/m³")),
+            ],
+          ]}
+        />
+        {air && <p>空品為 {air.start} 起 30 日均值，括號為有效時數。</p>}
         <small>
           2026-12-22 · OSM
           封閉公園面依行政區裁切合併，可能遺漏複合圖形。空品採最近可用測站，滿

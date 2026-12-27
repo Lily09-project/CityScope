@@ -1,4 +1,4 @@
-import proj4 from "proj4";
+import { project, unproject } from "./projection.ts";
 import { tileStore, validManifest, type Manifest } from "./tiles.ts";
 export type XY = [number, number];
 export type Kind = "metro" | "bike" | "parks";
@@ -38,12 +38,7 @@ export type Data = {
     byArea: Record<string, [string, number, ...number[]][]>;
   };
 };
-const projection = proj4(
-  "EPSG:4326",
-  "+proj=tmerc +lat_0=0 +lon_0=121 +k=0.9999 +x_0=250000 +y_0=0 +ellps=GRS80 +units=m",
-);
-export const project = (ll: XY) => projection.forward(ll) as XY;
-export const unproject = (xy: XY) => projection.inverse(xy) as XY;
+export { project, unproject };
 export const kinds: Kind[] = ["metro", "bike", "parks"];
 export const labels = [
   "預算符合度",
