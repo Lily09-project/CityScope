@@ -269,6 +269,7 @@ function Root() {
   const page = route();
   const [world, setWorld] = useState<World | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [trendsDone, finishTrends] = useState(false);
   useEffect(() => {
     document.title = page ? tabs[page] + "｜CityScope" : siteTitle;
@@ -280,10 +281,10 @@ function Root() {
   }, []);
   // Trends has its own files. Let them finish before downloading the map data.
   const wanted = page !== 7 || trendsDone;
-  const started = useRef(false);
+  const started = useRef(-1);
   useEffect(() => {
-    if (!wanted || started.current) return;
-    started.current = true;
+    if (!wanted || started.current === attempt) return;
+    started.current = attempt;
     let latest: World | null = null;
     loadSnapshot((snapshot) => {
       latest = createWorld(snapshot, latest);
@@ -291,7 +292,7 @@ function Root() {
     }).catch(() => {
       if (!latest) setFailed(true);
     });
-  }, [wanted]);
+  }, [wanted, attempt]);
   // Get the search ready while nothing else is happening, a few places at a time.
   useEffect(() => {
     if (!world || world.pending) return;
@@ -317,7 +318,14 @@ function Root() {
             (failed ? (
               <main role="alert">
                 <p>無法載入臺北市資料。</p>
-                <button onClick={() => location.reload()}>重試</button>
+                <button
+                  onClick={() => {
+                    setFailed(false);
+                    setAttempt((previous) => previous + 1);
+                  }}
+                >
+                  重試
+                </button>
               </main>
             ) : (
               <Skeleton />

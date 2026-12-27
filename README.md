@@ -6,7 +6,7 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.9.0**　通勤頁可試算桃園捷運機場線 22 站到雙北 10 站的時間，逐段列出時刻。趨勢頁切到買賣時，會直接顯示有價格的一組資料。[完整更新](CHANGELOG.md)
+> **v1.9.1**　臺北市資料下載失敗時可在原頁重試，居住頁可並排比較已有資料。通勤頁可試算桃園捷運機場線 22 站到雙北 10 站的時間，趨勢頁切到買賣時會優先顯示有價格的資料。[完整更新](CHANGELOG.md)
 >
 > [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
 
@@ -54,6 +54,8 @@
 
 ## 功能與限制
 
+如果開啟網站時無法下載臺北市資料，按「重試」即可在原頁重新取得資料，保留目前的頁面與網址。
+
 分享連結只會帶入公開地標與偏好。同一分頁開啟另一組分享會清空原本的私人價格、落點與條件。若地標失效、重複、超過四個，或快照及權重需要確認，先核對清單再決定是否繼續。找不到地標時可重新搜尋或主動開啟示範地點。
 
 比較頁可列印報告，價格模式會先提醒報告含私人金額。資料與方法頁的[來源品質儀表板](docs/screenshots/quality.png)列出來源日期、採用率、無效比例，以及有住宅統計的行政區數。
@@ -92,16 +94,20 @@ pnpm dev
 
 ## 資料更新與測試
 
-公園圖層由[同步工具](sync_parks.py)手動更新。執行更新時比較 [park-data](https://github.com/Lily09-project/CityScope/blob/park-data/parks.json)、正式站與儲存庫，採用通過驗證且時間最新的公園圖層。滿七日後嘗試直接下載，連線失敗時保留原始日期並提示。其他來源異常或格式錯誤會中止發布。資料頁可用快照識別碼核對同一程式版本下的不同資料批次。
+公園圖層可用[同步工具](sync_parks.py)更新。執行更新時比較 [park-data](https://github.com/Lily09-project/CityScope/blob/park-data/parks.json)、正式站與儲存庫，採用通過驗證且時間最新的公園圖層。滿七日後嘗試直接下載。個別來源下載失敗時，符合條件的圖層會沿用上一份有效資料，並標示圖層與日期。沒有可沿用的資料或整體快照未通過驗證時，保留目前的部署。資料頁可用快照識別碼核對同一程式版本下的不同資料批次。
 
 ```sh
 pnpm test
 pnpm build
 pnpm exec playwright install chromium
 node scripts/smoke.mjs
+node scripts/startup.mjs
+node scripts/region.mjs
 ```
 
 Windows 瀏覽器測試使用已安裝的 Chrome。每個 PR 會跑完整測試，並比對合併前後的畫面、列出有變化的頁面。主分支通過測試後才部署。
+
+v1.9.1 的測試環境與結果見[驗收紀錄](docs/ACCEPTANCE.md)。可指定 `BROWSER_CHANNEL=msedge` 重跑啟動及雙北測試。
 
 若要重建資料，在獨立 Python 3.12 環境執行以下指令。
 

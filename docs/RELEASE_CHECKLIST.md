@@ -1,4 +1,15 @@
-# CityScope 1.1.0 發布檢查
+# CityScope v1.9.1 發布檢查
+
+## v1.9.1 穩定版
+
+- [ ] 消除既有流程的阻斷問題並核對回歸結果。範圍涵蓋資料管線、更新回退、搜尋、比較、選址、通勤、居住、趨勢與分享。
+- [ ] 以鎖定版本安裝，完成型別檢查、建置和 GitHub Actions 驗收。
+- [ ] 核對 README、更新紀錄、驗收紀錄及展示截圖。
+- [ ] 確認候選版比較基準、正式站版本檔及回退點。
+
+需要另備測試環境的項目包括原生 Safari、iPhone 與 Android 實機、NVDA／VoiceOver、實際步行與搭乘及支援內建語言模型的瀏覽器。實測結果記入 [驗收紀錄](ACCEPTANCE.md)。
+
+## v1.1.0 歷史紀錄
 
 [首頁](../README.md) · [測試證據](ACCEPTANCE.md) · [雲端執行紀錄](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml)
 
