@@ -169,3 +169,31 @@
     display: none;
   }
 }
+.corridor label {
+  display: inline-grid;
+  gap: 5px;
+  margin: 0 10px 12px 0;
+  vertical-align: top;
+}
+.corridor select {
+  width: 250px;
+  max-width: 100%;
+}
+.corridor button {
+  display: block;
+}
+.corridor li {
+  margin: 4px 0;
+}
+@media (max-width: 600px) {
+  .corridor label {
+    display: grid;
+    margin-right: 0;
+  }
+  .corridor select {
+    width: 100%;
+  }
+  .corridor ol {
+    padding-left: 22px;
+  }
+}
