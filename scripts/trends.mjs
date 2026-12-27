@@ -112,6 +112,7 @@ try {
         path: process.env.CAPTURE + "/trends-" + width + ".png",
         animations: "disabled",
         fullPage: true,
+        style: "*{content-visibility:visible!important}",
       });
   }
   await page.setViewportSize({ width: 1440, height: 1040 });
