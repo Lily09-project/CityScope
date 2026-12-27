@@ -7,6 +7,8 @@ import {
   checkCity,
   checkManifest,
   checkQuality,
+  choose,
+  groups,
   registered,
   series,
   type TrendRow,
@@ -39,6 +41,71 @@ test("comparable quarters respect missing data, sale mix, zero and sample thresh
   assert.equal(rows.length, 20);
   assert.equal(rows[1], undefined);
   assert.equal(rows[2]?.[5], 42);
+});
+test("the usual group stays unless it has no price, and a picked one is respected", () => {
+  const row = (kind: string, age: string, quarter: number, n: number) =>
+    (n < 30
+      ? [kind, age, quarter, n]
+      : [kind, age, quarter, n, 1, 2, 3]) as TrendRow;
+  const zone = (rows: TrendRow[]) => ({
+    name: "test",
+    code: "A",
+    path: "",
+    schools: [],
+    rows,
+  });
+  const usual = { category: "住宅大樓", age: "10至29年" },
+    old = { category: "公寓", age: "30年以上" };
+  const one = row("住宅大樓", "10至29年", 1, 30);
+  const many = [0, 1, 2].map((q) => row("公寓", "30年以上", q, 40));
+  assert.deepEqual(choose(zone([one, ...many]), false, {}, 0, 3), usual);
+  const thin = zone([row("住宅大樓", "10至29年", 1, 29), ...many]);
+  assert.deepEqual(choose(thin, false, {}, 0, 3), { ...old, instead: usual });
+  // Quarters outside the range do not count.
+  assert.deepEqual(choose(thin, false, {}, 3, 5), usual);
+  // Picking a kind leaves the age open. Picking both leaves nothing to change.
+  assert.deepEqual(choose(thin, false, { category: "公寓" }, 0, 3), {
+    ...old,
+    instead: { category: "公寓", age: "10至29年" },
+  });
+  assert.deepEqual(choose(thin, false, usual, 0, 3), usual);
+  // Rentals are not split by age and never borrow a purchase group.
+  assert.deepEqual(choose(thin, true, {}, 0, 3), {
+    category: "整棟(戶)出租",
+    age: "全屋齡",
+  });
+  assert.deepEqual(groups(thin, false, 0, 3)[0], {
+    ...old,
+    priced: 3,
+    trades: 120,
+  });
+});
+test("no district of the published data opens empty while another group has a price", () => {
+  const latest = index.batches.length - 2;
+  let changed = 0;
+  for (const [id, item] of Object.entries(index.cities)) {
+    const city = JSON.parse(
+      readFileSync(
+        "public/trends/" + id + "-" + item.sha256.slice(0, 16) + ".json",
+        "utf8",
+      ),
+    );
+    for (const zone of city.zones)
+      for (const rent of [false, true]) {
+        const from = rent ? index.rentFrom : 0,
+          list = groups(zone, rent, from, latest),
+          group = choose(zone, rent, {}, from, latest);
+        const prices = series(
+          zone,
+          group.category,
+          group.age,
+          index.batches.length,
+        ).filter((r) => r && r[2] <= latest && r.length === 7).length;
+        assert.equal(prices > 0, (list[0]?.priced ?? 0) > 0, zone.code);
+        if (group.instead) changed++;
+      }
+  }
+  assert(changed > 0);
 });
 test("manifest requires consecutive archive batches, known cities and a pinned revision", () => {
   checkManifest(index);

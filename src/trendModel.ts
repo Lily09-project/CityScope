@@ -61,6 +61,51 @@ export function best(zone: Zone, rent: boolean, quarter: number) {
     0,
   );
 }
+export type Group = { category: string; age: string };
+/** Groups of a district, the one that shows a price in most quarters first. */
+export function groups(zone: Zone, rent: boolean, from: number, to: number) {
+  const found = new Map<string, Group & { priced: number; trades: number }>();
+  for (const [category, age, quarter, trades, ...price] of zone.rows) {
+    if ((age === allAges) !== rent || quarter < from || quarter > to) continue;
+    const id = category + age,
+      group = found.get(id) ?? { category, age, priced: 0, trades: 0 };
+    found.set(id, group);
+    group.trades += trades;
+    if (price.length) group.priced++;
+  }
+  return [...found.values()].sort(
+    (a, b) => b.priced - a.priced || b.trades - a.trades,
+  );
+}
+/**
+ * The group to show. The usual one stays while it has any price. Otherwise the
+ * fullest group that still matches what the reader picked takes its place.
+ */
+export function choose(
+  zone: Zone,
+  rent: boolean,
+  picked: Partial<Group>,
+  from: number,
+  to: number,
+): Group & { instead?: Group } {
+  const usual = {
+    category: picked.category ?? (rent ? lease : purchase)[0],
+    age: rent ? allAges : (picked.age ?? ages[1]),
+  };
+  const priced = groups(zone, rent, from, to).filter(
+    (g) =>
+      g.priced &&
+      (!picked.category || g.category === picked.category) &&
+      (rent || !picked.age || g.age === picked.age),
+  );
+  if (
+    !priced.length ||
+    priced.some((g) => g.category === usual.category && g.age === usual.age)
+  )
+    return usual;
+  const { category, age } = priced[0];
+  return { category, age, instead: usual };
+}
 /** Share of a quarter's settled count that is registered so far. */
 export function registered(
   quality: Quality | undefined,

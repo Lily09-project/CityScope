@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Download, Plus, TrendingUp, X } from "lucide-react";
 import {
   lease,
@@ -9,7 +9,10 @@ import {
   checkCity,
   checkManifest,
   checkQuality,
+  choose,
+  groups,
   registered,
+  type Group,
   type Quality,
   type Manifest,
   type Zone,
@@ -32,6 +35,11 @@ const pct = (x: number | undefined) =>
 const difference = (a?: number | null, b?: number | null) =>
   a == null || b == null ? "—" : (a > b ? "+" : "") + fmt(a - b);
 const period = (q: string) => q.replace("S", " Q");
+// Official records of these two name only the city.
+const unmapped = ["新竹市", "嘉義市"];
+// Rentals are not split by age, so naming the kind is enough.
+const named = (g: Group) =>
+  "「" + g.category + (ages.includes(g.age) ? " · " + g.age : "") + "」";
 const preferred: Record<string, string> = {
   a: "大安區",
   f: "三重區",
@@ -68,6 +76,7 @@ function Plot({
   end,
   periods,
   early,
+  empty,
 }: {
   history: History[];
   start: number;
@@ -75,16 +84,13 @@ function Plot({
   periods: string[];
   /** Quarters where many trades are still to be registered. */
   early: boolean[];
+  /** Shown when there is nothing to draw. */
+  empty: ReactNode;
 }) {
   const data = history
     .flatMap((h) => h.values.slice(start, end + 1))
     .filter((r) => r?.length === 7);
-  if (!data.length)
-    return (
-      <p className="tr-empty">
-        這段期間沒有可公開的中位數。可改選整戶租賃、其他區域或較長期間。
-      </p>
-    );
+  if (!data.length) return <div className="tr-empty">{empty}</div>;
   const step = end - start > 12 ? 4 : 3;
   const max = Math.max(...data.map((r) => r![6]!)) * 1.08;
   const x = (i: number) =>
@@ -175,8 +181,9 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     [region, setRegion] = useState<City>(),
     [key, setKey] = useState("a"),
     [name, setName] = useState("大安區"),
-    [category, setCategory] = useState(lease[0]),
-    [age, setAge] = useState(ages[1]),
+    [rent, setRent] = useState(true),
+    // Only what the reader chose. The rest follows the data of the district.
+    [picked, setPicked] = useState<Partial<Group>>({}),
     [quality, setQuality] = useState<Quality>(),
     [pins, setPins] = useState<Picked[]>([]);
   // Quarters picked by the reader. Until then the longest useful range is shown.
@@ -234,11 +241,22 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
   const periods = manifest?.batches.map(period) ?? [],
     schoolYears = manifest?.schoolYears.map(String) ?? [];
   const zone = region?.zones.find((z) => z.name === name),
-    rent = lease.includes(category),
-    bucket = rent ? "全屋齡" : age,
-    unit = rent ? "元／月" : "萬元／坪";
+    unit = rent ? "元／月" : "萬元／坪",
+    deal = rent ? "租賃" : "買賣";
   const newest = periods.length - 1,
-    low = rent ? (manifest?.rentFrom ?? 0) : 0;
+    since = (rent: boolean) => (rent ? (manifest?.rentFrom ?? 0) : 0),
+    low = since(rent);
+  const resolve = (choice: Partial<Group>, kind = rent) =>
+    zone && choose(zone, kind, choice, since(kind), newest - 1);
+  const shown = resolve(picked),
+    category = shown?.category ?? lease[0],
+    bucket = shown?.age ?? ages[1];
+  function pick(choice: Partial<Group>, kind = rent) {
+    setRent(kind);
+    // Pinned districts are compared on one group, so it must not follow the next district.
+    const { category, age } = (pins.length && resolve(choice, kind)) || choice;
+    setPicked({ category, age });
+  }
   // The newest quarter holds a fraction of its trades, so the one before it is the default.
   const end = Math.max(low, pickedEnd < 0 ? newest - 1 : pickedEnd),
     start = Math.min(end, Math.max(low, pickedStart));
@@ -272,7 +290,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
     const meta = Object.values(manifest!.cities).find((m) => m.city === city)!;
     if (rent && meta.missingRent.includes(manifest!.batches[i]))
       return "當季缺租賃檔";
-    if (["新竹市", "嘉義市"].includes(city)) return "無可對應的分區行情";
+    if (unmapped.includes(city)) return "無可對應的分區行情";
     return "無資料或未滿 10 件";
   }
   const table = history.flatMap(({ values, label, zone }, index) =>
@@ -392,6 +410,58 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
       (z) => series(z, category, bucket, periods.length)[end]?.[5] ?? [],
     ) ?? [];
   const max = Math.max(...medians, 1);
+  function nothing() {
+    if (!zone || !region) return;
+    const priced = (z: Zone) =>
+      groups(z, rent, low, newest).filter((g) => g.priced);
+    const own = priced(zone);
+    if (own.some((g) => g.category === category && g.age === bucket))
+      return <p>這段期間沒有可公開的價格，請拉長起迄季。</p>;
+    if (own.length)
+      return (
+        <>
+          <p>
+            {name}的{named({ category, age: bucket })}
+            沒有一季滿 30 件，無法列出價格。
+          </p>
+          <button onClick={() => pick(own[0])}>改看{named(own[0])}</button>
+        </>
+      );
+    const others = region.zones
+      .map((z) => ({ name: z.name, quarters: priced(z)[0]?.priced ?? 0 }))
+      .filter((z) => z.quarters)
+      .sort((a, b) => b.quarters - a.quarters)
+      .slice(0, 6);
+    if (!others.length)
+      return (
+        <p>
+          {region.city}
+          {unmapped.includes(region.city)
+            ? "的官方紀錄無法對應到行政區"
+            : "目前沒有可公開" + deal + "價格的行政區"}
+          ，請改選其他縣市。
+        </p>
+      );
+    return (
+      <>
+        <p>
+          {name}的{deal}沒有任何類型單季滿 30 件，無法列出價格。
+          {region.city}價格較完整的行政區：
+        </p>
+        {others.map((z) => (
+          <button
+            key={z.name}
+            onClick={() => {
+              setName(z.name);
+              if (!pins.length) setPicked({});
+            }}
+          >
+            {z.name}
+          </button>
+        ))}
+      </>
+    );
+  }
   return (
     <section className="tr-page">
       <div className="tr-head">
@@ -454,18 +524,23 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
             />
             <Select
               name="交易類別"
-              value={rent ? "租賃" : "買賣"}
+              value={deal}
               list={["租賃", "買賣"]}
-              set={(s) => setCategory(s === "租賃" ? lease[0] : purchase[0])}
+              set={(s) => pick({}, s === "租賃")}
             />
             <Select
               name="住宅類型"
               value={category}
               list={rent ? lease : purchase}
-              set={setCategory}
+              set={(s) => pick({ category: s })}
             />
             {!rent && (
-              <Select name="成交屋齡" value={age} list={ages} set={setAge} />
+              <Select
+                name="成交屋齡"
+                value={bucket}
+                list={ages}
+                set={(s) => pick({ category, age: s })}
+              />
             )}
             <Select
               name="起季"
@@ -480,13 +555,19 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
               set={(s) => setEnd(periods.indexOf(s))}
             />
           </div>
+          {shown?.instead && (
+            <p role="status">
+              {name}的{named(shown.instead)}
+              沒有可公開的價格，先顯示資料較完整的{named(shown)}。
+            </p>
+          )}
           {end === newest ? (
             <p className="tr-note" role="status">
               {periods[newest]} 剛公布，多數交易還沒登錄。
               {known !== null &&
                 region.city +
                   "過去在這個階段，" +
-                  (rent ? "租賃" : "買賣") +
+                  deal +
                   "約只登錄最後件數的 " +
                   Math.round(known * 100) +
                   "%。"}
@@ -550,7 +631,10 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
                   pins.length === 3 ||
                   pins.some((p) => p.zone === zone || p.zone.code === zone.code)
                 }
-                onClick={() => setPins([...pins, { city: region.city, zone }])}
+                onClick={() => {
+                  setPins([...pins, { city: region.city, zone }]);
+                  setPicked({ category, age: bucket });
+                }}
               >
                 <Plus />
                 固定{name}比較 · {pins.length}/3
@@ -594,6 +678,7 @@ export default function Trends({ onSettled }: { onSettled?: () => void }) {
                 end={end}
                 periods={periods}
                 early={early}
+                empty={nothing()}
               />
               <p>
                 陰影為 A 區中間 50% 的價格範圍。

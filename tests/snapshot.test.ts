@@ -30,7 +30,9 @@ test("Taipei is shown first and New Taipei is added once", async () => {
     taipei: Promise.resolve(wire(taipei)),
     region: late,
   });
-  await new Promise((r) => setTimeout(r, 30));
+  // A busy computer may need longer than a fixed wait.
+  for (let i = 0; i < 1000 && !seen.length; i++)
+    await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(
     seen.map((s) => [s.pending, !!s.data.extension]),
     [[true, false]],
