@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bike, Plus, TrainFront, Trees } from "lucide-react";
 import { district, unproject, type Data, type Place } from "./model.ts";
+import { NewTaipeiPoints } from "./NewTaipeiPoints.tsx";
 
 const step = 24;
 const groups = [
@@ -165,6 +166,9 @@ export function Areas({
         >
           再顯示 {Math.min(step, rest)} 處，還有 {rest} 處
         </button>
+      )}
+      {data.extension?.areas[area] && (
+        <NewTaipeiPoints area={area} word={word} onSelect={onSelect} />
       )}
     </section>
   );

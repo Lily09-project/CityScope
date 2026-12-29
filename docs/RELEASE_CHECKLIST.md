@@ -1,4 +1,26 @@
-# CityScope v1.9.1 發布檢查
+# CityScope 發布檢查
+
+## v1.10.0
+
+### 本機驗收
+
+- [x] 完成型別檢查、正式建置、121 項 Node 測試及 35 項 Python 測試。44 組頁面、布景和寬度組合通過無障礙與對比檢查。
+- [x] 同一原檔重建後雜湊一致。核對新北 29 區 7,927 筆補充點位及雙北 41 區 9,295 筆居住設施的識別碼與行政區。
+- [x] 在 1440 與 375 像素寬度驗證補充點位下載失敗後重試、按類別查詢、空結果及加入比較。確認醫院、超市、便利商店皆可選取。
+- [x] 雙人通勤測試涵蓋排序、單程上限、超時、估算、缺路網與切回一般模式。
+- [x] 更新 README 和更新紀錄。新增功能可在建置後執行 `node scripts/next-version.mjs` 重測。
+
+### 部署核對
+
+以 [main 的發布工作流程](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml?query=branch%3Amain) 中相同提交的建置和部署結果為準。部署工作會核對[正式站版本檔](https://lily09-project.github.io/CityScope/version.txt)與提交 SHA。回退基準為 [v1.9.1](https://github.com/Lily09-project/CityScope/releases/tag/v1.9.1)。
+
+### 外部驗收待驗
+
+- [ ] X01 以 iPhone Safari、Android Chrome 和 macOS Safari 記錄主要流程、切換分頁及錯誤復原。
+- [ ] X02 以 NVDA 和 VoiceOver 驗證操作提示、焦點返回和讀出內容，附轉錄或錄音。
+- [ ] X03 在支援內建語言模型的 Chrome 實測解析、確認、取消與無效輸出，附模型狀態及操作紀錄。
+- [ ] X05 雙北 41 區各現勘 10 個公開點位，共 410 筆，附座標、日期、來源版本及差異紀錄。
+- [ ] X06 核對 6 筆步行差異並實搭代表路線，附出入口、候車與轉乘時間、班表版本及實際到達時間。
 
 ## v1.9.1 穩定版
 

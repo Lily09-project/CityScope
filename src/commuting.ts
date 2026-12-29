@@ -189,3 +189,29 @@ export function assess(matrix: (Result | string)[][], goals: Goal[]) {
       : [];
   return { rows, common, total, covered, ranking };
 }
+
+export function rankPair(matrix: (Result | string)[][], goals: [Goal, Goal]) {
+  return matrix
+    .flatMap((row, i) => {
+      const [a, b] = row;
+      if (
+        !a ||
+        !b ||
+        typeof a === "string" ||
+        typeof b === "string" ||
+        a.estimated ||
+        b.estimated ||
+        a.seconds > goals[0].limit * 60 ||
+        b.seconds > goals[1].limit * 60
+      )
+        return [];
+      return [
+        {
+          i,
+          slowest: Math.max(a.seconds, b.seconds),
+          total: a.seconds + b.seconds,
+        },
+      ];
+    })
+    .sort((a, b) => a.slowest - b.slowest || a.total - b.total);
+}

@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | 行政區醫療 | [衛福部機構名錄](https://data.gov.tw/dataset/15393)依名稱含診所或醫院篩選，不能推定完整法定分類。[健保特約藥局](https://data.gov.tw/dataset/39284)核對合約起訖 | 機構碼去重。ODS 放 .local/current-15393，藥局 CSV 放 .local/source-39284 |
 | 教育、公共服務 | 教育部 115 學年[幼兒園](https://data.gov.tw/dataset/6086)、[國小](https://data.gov.tw/dataset/6087)、[國中](https://data.gov.tw/dataset/6088)、[一般高中](https://data.gov.tw/dataset/6089)與[公共圖書館](https://data.gov.tw/dataset/99567) | CSV 與圖書館 JSON 依資料集 ID 放 .local/current-ID。校碼或同區館名去重。執行 python scripts/registers.py |
-| 半徑設施、公園面 | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，同[步行圖原檔](WALK.md)。[設施](../public/facilities.json)及[公園面彙總](../public/parks-area.json)中的 OSM 衍生資料依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供 | osmium 4.4.0、pyproj、shapely。放 .local/tw.pbf，執行 python scripts/facilities.py 和 python scripts/parks_area.py。取具名點及封閉面代表點，排除明示私人或禁止使用者，同區同類同名可能合併分支。公園封閉面裁切聯集後除以行政區面積，未含複合關係，不能推定綠覆率 |
+| 半徑設施、公園面 | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。[設施](../public/facilities.json)及[公園面彙總](../public/parks-area.json)依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供 | 設施見[補充點位與重建](NEW_TAIPEI.md#osm-補充點位)，包含醫院、超市、便利商店。公園面沿用既有公園面快照，可用對應原始 OSM 快照和 `python scripts/parks_area.py` 重建。公園封閉面裁切聯集後除以行政區面積，未含複合關係，不能推定綠覆率 |
 | 行情 | 內政部原始批次 .local/raw/114S4 至 115S3 | python scripts/market.py 生成 [market.json](../public/market.json) |
 | 空品 | [環境部 AQX_P_488](https://data.gov.tw/dataset/151824) 於 2026-12-24 取得 19 站資料。11 月 24 日至 12 月 23 日，AQI 每站 711～716 小時，PM2.5 為 697～714 小時。採 [30 日快照](../public/air.json) | python scripts/air_download.py 2026-12-24 或 python scripts/air.py 本機CSV 截止日，日期格式 YYYY-MM-DD，不含截止日。臺灣時間 30 個完整日，AQI、PM2.5 各自至少 540 個有效小時，重複矛盾值拒收。重建前核對單位與合法來源 |
 

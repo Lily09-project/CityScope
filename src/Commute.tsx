@@ -7,6 +7,7 @@ import { readCommute, writeCommute } from "./commuteShare.ts";
 import {
   planner,
   assess,
+  rankPair,
   times,
   hours,
   type Goal,
@@ -24,7 +25,7 @@ const modes = {
   walk: "只步行",
 };
 const cuts = [15, 30, 45, 60];
-const labels = ["公司", "學校", "家人"];
+const standardLabels = ["公司", "學校", "家人"];
 const letters = "ABCD";
 const duration = (s: number) => Math.floor(s / 60) + " 分 " + (s % 60) + " 秒";
 const time = (s: number) =>
@@ -97,8 +98,15 @@ export default function Commute({ places }: { places: Place[] }) {
 function Study({ g, places }: { g: Walk; places: Place[] }) {
   const [first] = useState(() => init(g));
   const [stale, review] = useState(first.stale);
-  const [origins, setOrigins] = useState<Point[]>(first.origins),
-    [goals, setGoals] = useState<Goal[]>(first.goals);
+  const [origins, setOrigins] = useState<Point[]>(first.origins);
+  const [general, setGeneral] = useState<Goal[]>(first.goals);
+  const [dual, setDual] = useState(false);
+  const [pair, setPair] = useState<[Goal, Goal]>(() => [
+    { ...goal(0), limit: 40 },
+    { ...goal(1), limit: 40 },
+  ]);
+  const goals = dual ? pair : general;
+  const labels = dual ? ["第一人", "第二人"] : standardLabels;
   const [mode, travel] = useState<Mode>(first.mode),
     [active, choose] = useState(0),
     [target, pick] = useState(0),
@@ -136,6 +144,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     [origins, goals, mode, make],
   );
   const { ranking, rows, total, covered, common } = assess(matrix, goals);
+  const pairRanking = dual ? rankPair(matrix, pair) : [];
   const end = useMemo(
     () =>
       clicked ? { name: "所選格心", ll: clicked.ll, id: "cell" } : d.point,
@@ -146,7 +155,11 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     [current, clicked, end, matrix, active, target],
   );
   const update = (i: number, patch: Partial<Goal>) => {
-    setGoals(goals.map((v, k) => (k === i ? { ...v, ...patch } : v)));
+    if (dual)
+      setPair(([a, b]) =>
+        i === 0 ? [{ ...a, ...patch }, b] : [a, { ...b, ...patch }],
+      );
+    else setGeneral((g) => g.map((v, k) => (k === i ? { ...v, ...patch } : v)));
     cell(null);
     share("");
   };
@@ -269,6 +282,19 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         雙北試辦 · 歷史班表試算，非即時預報。比較 4 個起點至 3
         個目的地，與生活圈分數分開計算。
       </p>
+      <button
+        type="button"
+        aria-pressed={dual}
+        onClick={() => {
+          reset();
+          setDual(!dual);
+        }}
+      >
+        雙人通勤選址
+      </button>
+      {dual && (
+        <p>選擇候選住所與兩人的工作地點，可各自設定出發時窗和單程上限。</p>
+      )}
       <div className="tripBar">
         <select
           aria-label="運具"
@@ -298,8 +324,9 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         <button
           onClick={() => {
             reset();
+            setDual(false);
             setOrigins([station(0)]);
-            setGoals([{ ...goal(0), point: station(1) }]);
+            setGeneral([{ ...goal(0), point: station(1) }]);
             travel("walk");
           }}
         >
@@ -308,8 +335,9 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         <button
           onClick={() => {
             reset();
+            setDual(false);
             setOrigins([station(10)]);
-            setGoals([{ ...goal(0), point: station(12) }]);
+            setGeneral([{ ...goal(0), point: station(12) }]);
             travel("bus");
           }}
         >
@@ -318,8 +346,9 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         <button
           onClick={() => {
             reset();
+            setDual(false);
             setOrigins([station(0), station(1)]);
-            setGoals([goal(0)]);
+            setGeneral([goal(0)]);
             travel("both");
           }}
         >
@@ -328,7 +357,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
       </div>
       <div className="tripGrid">
         <div className="tripForm">
-          <h2>從哪裡出發？</h2>
+          <h2>{dual ? "候選住所" : "從哪裡出發？"}</h2>
           {origins.map((o, i) => (
             <div className="tripOrigin" key={i}>
               <button
@@ -374,7 +403,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
               ＋ 起點
             </button>
           )}
-          <h2>要去哪裡？</h2>
+          <h2>{dual ? "兩人的工作地點" : "要去哪裡？"}</h2>
           {goals.map((v, i) => (
             <div key={i} className="tripGoal">
               <div className="tripOrigin">
@@ -407,20 +436,28 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                     </option>
                   ))}
                 </select>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={v.required}
-                    onChange={(e) => update(i, { required: e.target.checked })}
-                  />{" "}
-                  必要
-                </label>
+                {!dual && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={v.required}
+                      onChange={(e) =>
+                        update(i, { required: e.target.checked })
+                      }
+                    />{" "}
+                    必要
+                  </label>
+                )}
               </div>
               <div className="tripBar">
-                {(["limit", "weekly"] as const).map((k, j) => (
+                {(dual
+                  ? (["limit"] as const)
+                  : (["limit", "weekly"] as const)
+                ).map((k, j) => (
                   <label key={k}>
                     {j ? "每週趟數" : "上限分鐘"}{" "}
                     <input
+                      aria-label={labels[i] + (j ? "每週趟數" : "上限分鐘")}
                       type="number"
                       min={j ? 0 : 1}
                       max={j ? 70 : 360}
@@ -440,21 +477,21 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             </div>
           ))}
           <div className="tripBar">
-            {goals.length < 3 && (
+            {!dual && goals.length < 3 && (
               <button
                 onClick={() => {
-                  setGoals([...goals, goal(goals.length)]);
+                  setGeneral([...goals, goal(goals.length)]);
                   share("");
                 }}
               >
                 ＋ 目的地
               </button>
             )}
-            {goals.length > 1 && (
+            {!dual && goals.length > 1 && (
               <button
                 onClick={() => {
                   reset();
-                  setGoals(goals.slice(0, -1));
+                  setGeneral(goals.slice(0, -1));
                 }}
               >
                 移除末項
@@ -462,7 +499,8 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             )}
           </div>
           <small>
-            按起點字母及目的地名稱切換行程。每週趟數以單程計，0 趟略過該項。
+            按起點字母及目的地名稱切換行程。
+            {!dual && "每週趟數以單程計，0 趟略過該項。"}
           </small>
         </div>
         <div className="tripView">
@@ -547,26 +585,53 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         />
       </details>
       <section className="tripTable">
-        <h2>每週通勤比較</h2>
-        <p>
-          可共同比較 {covered} / {total} 趟。
-          {goals
-            .filter((_, i) => !common[i])
-            .map((v) => v.point.name)
-            .join("、")}
-          {common.some((c) => !c) && " 未列入共同時間。"}
-        </p>
-        {ranking.length ? (
-          <ol>
-            {ranking.map((r, i) => (
-              <li key={r.i}>
-                {r.seconds === ranking[i - 1]?.seconds ? "同分 · " : ""}
-                {letters[r.i]} {origins[r.i].name} · {duration(r.seconds)}／週
-              </li>
-            ))}
-          </ol>
+        <h2>{dual ? "雙人通勤候選排序" : "每週通勤比較"}</h2>
+        {dual ? (
+          <>
+            <p>
+              兩人皆在上限內才列入排序。先比較較久的一程，再比較兩人總時間。缺路網或班距估算列為待確認。
+            </p>
+            {pairRanking.length ? (
+              <ol>
+                {pairRanking.map((r, i) => (
+                  <li key={r.i}>
+                    {r.slowest === pairRanking[i - 1]?.slowest &&
+                    r.total === pairRanking[i - 1]?.total
+                      ? "同分 · "
+                      : ""}
+                    {letters[r.i]} {origins[r.i].name} · 較久一程{" "}
+                    {duration(r.slowest)} · 合計 {duration(r.total)}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>目前沒有兩人都符合的候選住所。請查看下方各路線結果。</p>
+            )}
+          </>
         ) : (
-          <p>至少需要兩個符合必要條件的起點及共同有效趟數，暫停排名。</p>
+          <>
+            <p>
+              可共同比較 {covered} / {total} 趟。
+              {goals
+                .filter((_, i) => !common[i])
+                .map((v) => v.point.name)
+                .join("、")}
+              {common.some((c) => !c) && " 未列入共同時間。"}
+            </p>
+            {ranking.length ? (
+              <ol>
+                {ranking.map((r, i) => (
+                  <li key={r.i}>
+                    {r.seconds === ranking[i - 1]?.seconds ? "同分 · " : ""}
+                    {letters[r.i]} {origins[r.i].name} · {duration(r.seconds)}
+                    ／週
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>至少需要兩個符合必要條件的起點及共同有效趟數，暫停排名。</p>
+            )}
+          </>
         )}
         {rows.map((r) => (
           <div key={r.i} className="tripRow">

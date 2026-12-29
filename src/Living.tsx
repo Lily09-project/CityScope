@@ -19,6 +19,7 @@ type Market = [
 ];
 function useFile<T>(name: string, valid: (v: any) => boolean) {
   const [data, set] = useState<T[]>(),
+    [version, setVersion] = useState<string>(),
     [failed, fail] = useState(false),
     [retry, again] = useState(0);
   useEffect(() => {
@@ -34,7 +35,15 @@ function useFile<T>(name: string, valid: (v: any) => boolean) {
       .then((v) => {
         if (!Array.isArray(v.rows) || !v.rows.length || !v.rows.every(valid))
           throw Error();
-        if (active) set(v.rows);
+        if (active) {
+          set(v.rows);
+          setVersion(
+            typeof v.version === "string" &&
+              Number.isFinite(Date.parse(v.version))
+              ? v.version
+              : undefined,
+          );
+        }
       })
       .catch(() => {
         if (active) fail(true);
@@ -48,6 +57,7 @@ function useFile<T>(name: string, valid: (v: any) => boolean) {
   }, [retry, name]);
   return {
     data,
+    version,
     failed,
     notice: failed ? (
       <button onClick={() => again(retry + 1)}>資料無法載入，重試</button>
@@ -295,7 +305,12 @@ export default function Living({ list }: { list: Details[] }) {
           <a href="https://www.openstreetmap.org/copyright">
             © OpenStreetMap contributors · ODbL
           </a>{" "}
-          · 2026-12-22
+          {f.version && (
+            <>
+              {" "}
+              · <time dateTime={f.version}>{f.version.slice(0, 10)}</time>
+            </>
+          )}
         </p>
       </section>
       <section>

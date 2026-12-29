@@ -1,5 +1,13 @@
 # 新北市快照與雙北市界
 
+## OSM 補充點位
+
+開發版的「區域探索」可依新北 29 區查捷運出入口、公園與餐飲。此清單來自 [OpenStreetMap](https://www.openstreetmap.org/copyright) 的標記，另行顯示來源與日期。選取後可把點位加入比較，生活圈計分沿用官方快照。
+
+[補充點位](../public/newtaipei-osm.json)與[居住設施](../public/facilities.json)由 [Geofabrik Taiwan](https://download.geofabrik.de/asia/taiwan/) 的 `2026-12-28T21:21:02Z` 快照產製，原檔 SHA-256 為 `55366afbdea2eca53917eefa6869a6b6fd01171bccd224b97ac07735a6c76dbc`。資料依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。將原檔放在 `.local/tw.pbf`，在安裝 osmium、pyproj 和 shapely 的 Python 環境從專案根目錄執行 `python scripts/living_points.py`。
+
+點位取 OSM 節點及封閉圖形的代表點。公園代表點未必位於入口，出入口清單也可能與官方圖層有重疊。餐飲採具名餐廳、快餐店、咖啡店及美食街。營業、可通行性與標記完整度仍須現場核對。
+
 2026-12-23 檢查 [newtaipei.json](../public/newtaipei.json)，版本 5a79f0858d0a4de4。每份原始檔的網址、擷取時間和 SHA-256 分別存於 sources 和 sha256。資料依各機關的[政府資料開放授權條款第 1 版](https://data.gov.tw/license)標示來源，處理方式及原有臺北市資料見[方法](METHODS.md)。
 
 | 來源 | 採用範圍 | 限制 |
