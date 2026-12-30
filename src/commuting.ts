@@ -190,6 +190,13 @@ export function assess(matrix: (Result | string)[][], goals: Goal[]) {
   return { rows, common, total, covered, ranking };
 }
 
+/** Seconds left under the one-way limit. An estimate cannot establish a margin. */
+export function timeMargin(route: Result | string, limitMinutes: number) {
+  return typeof route === "string" || route.estimated
+    ? null
+    : limitMinutes * 60 - route.seconds;
+}
+
 export function rankPair(matrix: (Result | string)[][], goals: [Goal, Goal]) {
   return matrix
     .flatMap((row, i) => {

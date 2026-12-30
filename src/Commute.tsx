@@ -8,6 +8,7 @@ import {
   planner,
   assess,
   rankPair,
+  timeMargin,
   times,
   hours,
   type Goal,
@@ -28,6 +29,18 @@ const cuts = [15, 30, 45, 60];
 const standardLabels = ["公司", "學校", "家人"];
 const letters = "ABCD";
 const duration = (s: number) => Math.floor(s / 60) + " 分 " + (s % 60) + " 秒";
+function Margin({ seconds }: { seconds: number | null }) {
+  if (seconds === null) return null;
+  return (
+    <span className="tripMargin">
+      {seconds === 0
+        ? "剛好達上限"
+        : seconds > 0
+          ? "還有 " + duration(seconds)
+          : "超出 " + duration(-seconds)}
+    </span>
+  );
+}
 const time = (s: number) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
     .map((n) => String(n).padStart(2, "0"))
@@ -717,6 +730,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                 {labels[i]} ·{" "}
                 {typeof x === "string" ? "" : duration(x.seconds) + " · "}
                 {goals[i].weekly ? r.reasons[i] : "略過"}
+                {dual && <Margin seconds={timeMargin(x, goals[i].limit)} />}
                 {dual && typeof x !== "string" && (
                   <span className="commuteBar" aria-hidden="true">
                     <span
