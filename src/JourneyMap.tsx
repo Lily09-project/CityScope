@@ -60,7 +60,7 @@ export default function JourneyMap({
   cells: WalkCell[];
   result: Result | string;
   select: (c: WalkCell) => void;
-  highlights?: { homes: Point[]; destinations: Point[] };
+  highlights?: { homes: (Point | null)[]; destinations: Point[] };
 }) {
   const el = useRef<HTMLDivElement>(null);
   const pick = useRef(select);
@@ -140,13 +140,19 @@ export default function JourneyMap({
     }
     const markers = highlights
       ? [
-          ...highlights.homes.map((p, i) => ({
-            ll: p.ll,
-            label: "ABCD"[i],
-            title: "住所 " + "ABCD"[i] + " " + p.name,
-            arrival: false,
-            active: p.id === origin.id,
-          })),
+          ...highlights.homes.flatMap((p, i) =>
+            p
+              ? [
+                  {
+                    ll: p.ll,
+                    label: "ABCD"[i],
+                    title: "住所 " + "ABCD"[i] + " " + p.name,
+                    arrival: false,
+                    active: p.id === origin.id,
+                  },
+                ]
+              : [],
+          ),
           ...highlights.destinations.map((p, i) => ({
             ll: p.ll,
             label: String(i + 1),

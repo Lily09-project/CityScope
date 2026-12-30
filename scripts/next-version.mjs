@@ -93,7 +93,21 @@ try {
         .then((labels) => labels.join(" ")),
       /A/,
     );
+    const filtered = page.getByRole("checkbox", {
+      name: "只看兩人都符合的住所",
+    });
+    await filtered.check();
+    assert.equal(
+      await result.locator(".commuteCandidate").count(),
+      await result.locator("ol li").count(),
+    );
     await page.getByLabel("第一人上限分鐘").fill("1");
+    await page.getByLabel("第二人上限分鐘").fill("1");
+    assert.equal(await result.locator(".commuteCandidate").count(), 0);
+    assert.equal(await page.locator(".journeyMap").isVisible(), false);
+    assert.match(await result.getByRole("status").innerText(), /顯示 0／2/);
+    await filtered.uncheck();
+    assert.equal(await result.locator(".commuteCandidate").count(), 2);
     assert.match(await result.innerText(), /超時/);
     await toggle.click();
     await result.getByRole("heading", { name: "每週通勤比較" }).waitFor();
