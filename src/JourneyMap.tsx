@@ -60,7 +60,11 @@ export default function JourneyMap({
   cells: WalkCell[];
   result: Result | string;
   select: (c: WalkCell) => void;
-  highlights?: { homes: (Point | null)[]; destinations: Point[] };
+  highlights?: {
+    eligible: Set<number>;
+    homes: (Point | null)[];
+    destinations: Point[];
+  };
 }) {
   const el = useRef<HTMLDivElement>(null);
   const pick = useRef(select);
@@ -200,6 +204,12 @@ export default function JourneyMap({
         icon: L.divIcon({
           className:
             "tripPin" +
+            (same.some(
+              (m) =>
+                !m.arrival && highlights?.eligible.has("ABCD".indexOf(m.label)),
+            )
+              ? " jointPin"
+              : "") +
             (same.every((m) => m.arrival) ? " arrival" : "") +
             (same.some((m) => m.active) ? " active" : ""),
           iconSize: [width, 30],

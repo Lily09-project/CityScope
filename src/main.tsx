@@ -480,6 +480,28 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
   const pending = list.some((l) => l.foodStatus === "loading");
   const ranked = !pending && comparison.valid && included.length > 1;
   const order = ranking(comparison);
+  function previewOrder(multiplier: number, weights: number[]) {
+    const cap = budget * multiplier;
+    const ids = list.flatMap((l, i) =>
+      conditions(l.stations[0], limit, money[l.p.id], cap, strict, priced)
+        ? []
+        : [i],
+    );
+    const result = compare(
+      ids.map((i) => [priceScore(money[list[i].p.id], cap), ...list[i].values]),
+      weights,
+    );
+    const sorted = ranking(result);
+    return (
+      sorted
+        .map(
+          ({ i, gap }, k) =>
+            (k ? (tied(gap - sorted[k - 1].gap) ? " ＝ " : " → ") : "") +
+            letter(ids[i]),
+        )
+        .join("") || "資料不足"
+    );
+  }
   function favorite(op: "save" | "load" | "clear") {
     const key = "cityscope-v1";
     try {
@@ -1046,6 +1068,18 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                   ? "展開詳細資訊"
                   : "收合生活圈"}
             </button>
+            <div className="quickPlaces">
+              {list.map((l, i) => (
+                <button
+                  key={l.p.id}
+                  aria-pressed={active === i}
+                  onClick={() => setActive(i)}
+                >
+                  {letter(i)} · {l.p.name}
+                </button>
+              ))}
+              <button onClick={() => go(1)}>比較全部</button>
+            </div>
             <div className="placeStepper">
               <button
                 disabled={active === 0}
@@ -1113,6 +1147,16 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
               </small>
               <h2>{d.p.name}</h2>
+              <div className="placeMetrics">
+                {raw(d)
+                  .slice(0, 3)
+                  .map((v, i) => (
+                    <div key={i}>
+                      <small>{labels[i + 1]}</small>
+                      <strong>{v}</strong>
+                    </div>
+                  ))}
+              </div>
               <details className="areaBrief">
                 <summary>{d.area}生活摘要</summary>
                 <small>
@@ -1432,7 +1476,17 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                   {list.map((l, i) => {
                     const j = included.indexOf(i);
                     return (
-                      <div key={l.p.id} className="score">
+                      <div
+                        key={l.p.id}
+                        className={
+                          "score" +
+                          (ranked &&
+                          j >= 0 &&
+                          tied(order.find((o) => o.i === j)!.gap)
+                            ? " leading"
+                            : "")
+                        }
+                      >
                         <strong>
                           {letter(i)}　{l.p.name}
                         </strong>
@@ -1448,6 +1502,53 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                             }}
                           />
                         </div>
+                        {ranked &&
+                          j >= 0 &&
+                          (() => {
+                            const gaps = effective
+                              .flatMap((_, k) => {
+                                if (!comparison.normalized[k]) return [];
+                                const others = eligible.filter(
+                                  (_, idx) => idx !== j,
+                                );
+                                return [
+                                  {
+                                    name: labels[k],
+                                    gap:
+                                      scores[i][k]! -
+                                      others.reduce(
+                                        (n, row) => n + row[k]!,
+                                        0,
+                                      ) /
+                                        others.length,
+                                  },
+                                ];
+                              })
+                              .sort((a, b) => b.gap - a.gap);
+                            const best = gaps[0],
+                              worst = gaps.at(-1)!;
+                            return (
+                              <p className="tradeOff">
+                                {tied(order.find((o) => o.i === j)!.gap)
+                                  ? "◆ 最高分 · "
+                                  : ""}
+                                與其他合格地點平均相比 ｜{" "}
+                                {best.gap > 0
+                                  ? best.name +
+                                    " 高 " +
+                                    best.gap.toFixed(1) +
+                                    " 分"
+                                  : "沒有較高項目"}{" "}
+                                ·{" "}
+                                {worst.gap < 0
+                                  ? worst.name +
+                                    " 低 " +
+                                    (-worst.gap).toFixed(1) +
+                                    " 分"
+                                  : "沒有較低項目"}
+                              </p>
+                            );
+                          })()}
                         {ranked && j >= 0 && (
                           <Strengths
                             values={scores[i]}
@@ -1465,6 +1566,34 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                       </div>
                     );
                   })}
+                  {!pending && list.length > 1 && (
+                    <details className="sensitivity">
+                      <summary>條件試算 · 排名會改變嗎？</summary>
+                      <p>
+                        目前 {previewOrder(1, effective)} ·
+                        同分以等號標記。每次僅改一項。
+                      </p>
+                      {priced ? (
+                        [0.9, 1.1].map((mult) => (
+                          <p key={mult}>
+                            預算 {mult < 1 ? "−10%" : "+10%"} ｜{" "}
+                            {previewOrder(mult, effective)}
+                          </p>
+                        ))
+                      ) : (
+                        <p>切換租屋或購屋模式可比較預算增減。</p>
+                      )}
+                      {labels.slice(1).map((name, i) => (
+                        <p key={name}>
+                          {name}權重加 10 ｜{" "}
+                          {previewOrder(
+                            1,
+                            effective.map((v, k) => (k === i + 1 ? v + 10 : v)),
+                          )}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   <Radar list={list} colors={palette} />
                   {ranked && overlap && (
                     <p>部分分數範圍重疊，格網邊界的餐飲估計可能改變排名。</p>

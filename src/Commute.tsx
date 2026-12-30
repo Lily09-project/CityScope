@@ -1,3 +1,4 @@
+import { moving } from "./budget.ts";
 import { Corridor } from "./Corridor.tsx";
 import { Costs } from "./Costs.tsx";
 import { useEffect, useState, useMemo } from "react";
@@ -117,7 +118,10 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const [general, setGeneral] = useState<Goal[]>(first.goals);
   const [dual, setDual] = useState(false);
   const [fair, sortFair] = useState(false);
-  const [days, setDays] = useState(20);
+  const [days, setDays] = useState<[number, number]>([20, 20]);
+  const [income, setIncome] = useState("");
+  const [expenses, setExpenses] = useState<Record<string, string[]>>({});
+  const [showTimes, toggleTimes] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [fares, setFares] = useState(["", ""]);
   const [qualifiedOnly, filterQualified] = useState(false);
@@ -173,6 +177,23 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const active = fallback ? (pairRanking[0]?.i ?? activeChoice) : activeChoice;
   const origin = origins[active];
   const d = goals[target];
+  const windows = useMemo(
+    () =>
+      showTimes && d && origin
+        ? times.map((_, i) => make(origin, i, mode).route(d.point))
+        : [],
+    [showTimes, d, origin, mode, make],
+  );
+  const relaxed = dual
+    ? rankPair(
+        matrix,
+        [
+          { ...pair[0], limit: Math.min(360, pair[0].limit + 10) },
+          { ...pair[1], limit: Math.min(360, pair[1].limit + 10) },
+        ],
+        fair,
+      )
+    : [];
   const clicked =
     selection?.home === origin && selection.goal === d ? selection.cell : null;
   const cell = (value: WalkCell | null) =>
@@ -182,6 +203,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
       homes: origins.map((home, i) =>
         filtering && !eligible.has(i) ? null : home,
       ),
+      eligible,
       destinations: pair.map((v) => v.point),
     };
   }, [origins, filtering, eligible, pair]);
@@ -587,6 +609,13 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             ))}
             <b id="cellCount">{cells.length} 格</b>
           </div>
+          {dual && (
+            <p className="joint">
+              雙人交集 · 綠框標示符合的候選住所{" "}
+              {pairRanking.map((r) => letters[r.i]).join("、") || "無"}
+              。下方色格僅為當前起點可達範圍。
+            </p>
+          )}
           <JourneyMap
             graph={g}
             origin={origin}
@@ -622,6 +651,29 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             </div>
           </details>
           {clicked && <button onClick={() => cell(null)}>回到原目的地</button>}
+          <details
+            className="timeWindows"
+            onToggle={(e) => toggleTimes(e.currentTarget.open)}
+          >
+            <summary>
+              比較四個出發時段 · {origin.name} → {d.point.name}
+            </summary>
+            {windows.map((r, i) => (
+              <p key={i}>
+                {times[i]} ｜{" "}
+                {typeof r === "string"
+                  ? r
+                  : duration(r.seconds) +
+                    (r.estimated ? "（班距估算）" : "")}{" "}
+                <button
+                  disabled={i === d.time && !clicked}
+                  onClick={() => update(target, { time: i })}
+                >
+                  套用{times[i]}
+                </button>
+              </p>
+            ))}
+          </details>
           <Journey
             result={result}
             from={origin.name}
@@ -686,21 +738,38 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             <details className="tripBudget">
               <summary>估算每月通勤時間與交通費</summary>
               <p>
-                兩人每月通勤天數相同，來回按去程兩倍估算。先填共用票價，再按住所調整。個別欄位留空會沿用共用票價，兩者都未填則不計金額。
+                兩人可各填 0～31
+                天，來回按去程兩倍估算。先填共用票價，再按住所調整。個別欄位留空會沿用共用票價，兩者都未填則不計金額。
               </p>
               <div className="tripBar">
+                {days.map((n, i) => (
+                  <label key={i}>
+                    {labels[i]}每月通勤天數
+                    <input
+                      type="number"
+                      min="0"
+                      max="31"
+                      value={n}
+                      onChange={(e) => {
+                        const value = Math.min(
+                          31,
+                          Math.max(0, Math.round(+e.target.value)),
+                        );
+                        setDays(i ? [days[0], value] : [value, days[1]]);
+                      }}
+                    />
+                  </label>
+                ))}
                 <label>
-                  每月通勤天數{" "}
+                  家庭月收入（元）
                   <input
-                    type="number"
-                    min="1"
-                    max="31"
-                    value={days}
-                    onChange={(e) =>
-                      setDays(
-                        Math.min(31, Math.max(1, Math.round(+e.target.value))),
-                      )
-                    }
+                    inputMode="numeric"
+                    value={income}
+                    maxLength={8}
+                    onChange={(e) => {
+                      if (/^\d*$/.test(e.target.value))
+                        setIncome(e.target.value);
+                    }}
                   />
                 </label>
                 {fares.map((fare, j) => (
@@ -735,6 +804,15 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                   days,
                   fares.map((v, i) => overrides[keys[i]] || v),
                 );
+                const home = key(origins[r.i]);
+                const fields = expenses[home] ?? ["", "", "", ""];
+                const bill = moving(fields[0], income, fields.slice(1));
+                const cash = (n: number | null) =>
+                  n === null ? "待補資料" : n.toLocaleString("zh-TW") + " 元";
+                const totalCash =
+                  sum && sum.amount !== null && bill.monthly !== null
+                    ? bill.monthly + sum.amount
+                    : null;
                 return (
                   <div className="fareRow" key={r.i}>
                     <b>
@@ -761,14 +839,98 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                         ))}
                       </div>
                     )}
-                    <span>
-                      {sum
-                        ? `每月合計 ${(sum.seconds / 3600).toFixed(1)} 小時 · ${sum.amount === null ? "請填兩人票價" : sum.amount.toLocaleString("zh-TW") + " 元"}`
-                        : "路線待確認，暫不估算"}
-                    </span>
+                    <details>
+                      <summary>租屋負擔與搬家試算</summary>
+                      <p>
+                        首月現金含首月租金、可退押金、仲介與搬運。無支出請填
+                        0，金額上限一千萬元。
+                      </p>
+                      <div className="tripBar">
+                        {["月租", "押金", "仲介費", "搬運費"].map(
+                          (label, j) => (
+                            <label key={label}>
+                              {letters[r.i]} · {label}（元）
+                              <input
+                                inputMode="numeric"
+                                value={fields[j]}
+                                maxLength={8}
+                                onChange={(e) => {
+                                  const value = e.target.value;
+                                  if (/^\d*$/.test(value) && +value <= 10000000)
+                                    setExpenses({
+                                      ...expenses,
+                                      [home]: fields.map((x, k) =>
+                                        k === j ? value : x,
+                                      ),
+                                    });
+                                }}
+                              />
+                            </label>
+                          ),
+                        )}
+                      </div>
+                    </details>
+                    <article className="homeReport">
+                      <h3>
+                        {letters[r.i]} · {origins[r.i].name} ｜{" "}
+                        {eligible.has(r.i)
+                          ? "符合雙人上限"
+                          : sum
+                            ? "超出上限"
+                            : "路線待確認"}
+                      </h3>
+                      {r.routes.map((route, i) => (
+                        <p key={i}>
+                          {labels[i]} → {pair[i].point.name} ·{" "}
+                          {times[pair[i].time]} · {days[i]} 天 ｜{" "}
+                          {typeof route === "string" || route.estimated
+                            ? "待確認"
+                            : duration(route.seconds)}{" "}
+                          ／ 上限 {pair[i].limit} 分
+                        </p>
+                      ))}
+                      <span>
+                        {sum
+                          ? `每月合計 ${(sum.seconds / 3600).toFixed(1)} 小時 · ${sum.amount === null ? "請填兩人票價" : sum.amount.toLocaleString("zh-TW") + " 元"}`
+                          : "路線待確認，暫不估算"}
+                      </span>
+                      <p>
+                        租金負擔率{" "}
+                        {bill.ratio === null
+                          ? "待補租金與正收入"
+                          : bill.ratio.toFixed(1) + "%"}{" "}
+                        · 入住現金 {cash(bill.initial)} · 月租加交通{" "}
+                        {cash(totalCash)}
+                      </p>
+                    </article>
                   </div>
                 );
               })}
+              <p>
+                選址報告包含目前顯示的住所、目的地及試算金額。列印前請確認隱私，回程按去程估算。
+              </p>
+              <button
+                disabled={!visibleRows.length}
+                onClick={() => {
+                  document.body.classList.add("printHomes");
+                  try {
+                    window.print();
+                  } finally {
+                    document.body.classList.remove("printHomes");
+                  }
+                }}
+              >
+                列印選址報告／另存 PDF
+              </button>
+            </details>
+            <details className="sensitivity">
+              <summary>兩人上限各放寬 10 分鐘會怎樣？</summary>
+              <p>
+                目前排序{" "}
+                {pairRanking.map((r) => letters[r.i]).join(" → ") || "無"} ｜
+                放寬後 {relaxed.map((r) => letters[r.i]).join(" → ") || "無"}
+                （最高 360 分）
+              </p>
             </details>
             <small>兩人共用時間刻度，直線標示各自的上限。</small>
             <p role="status">
