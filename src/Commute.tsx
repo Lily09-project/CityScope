@@ -101,25 +101,23 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const [origins, setOrigins] = useState<Point[]>(first.origins);
   const [general, setGeneral] = useState<Goal[]>(first.goals);
   const [dual, setDual] = useState(false);
+  const [qualifiedOnly, filterQualified] = useState(false);
   const [pair, setPair] = useState<[Goal, Goal]>(() => [
     { ...goal(0), limit: 40 },
     { ...goal(1), limit: 40 },
   ]);
   const goals = dual ? pair : general;
   const labels = dual ? ["第一人", "第二人"] : standardLabels;
-  const highlights = useMemo(
-    () => ({
-      homes: origins,
-      destinations: pair.map((v) => v.point),
-    }),
-    [origins, pair],
-  );
   const [mode, travel] = useState<Mode>(first.mode),
-    [active, choose] = useState(0),
+    [activeChoice, choose] = useState(0),
     [target, pick] = useState(0),
     [limit, cut] = useState(45);
   const [link, share] = useState("");
-  const [clicked, cell] = useState<WalkCell | null>(null);
+  const [selection, setSelection] = useState<{
+    home: Point;
+    goal: Goal;
+    cell: WalkCell;
+  } | null>(null);
   const options = useMemo(() => {
     const list: Point[] = [
       ...transitStops,
@@ -129,8 +127,40 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     return list.filter((p, i) => list.findIndex((s) => s.id === p.id) === i);
   }, [places, g]);
   const make = useMemo(() => planner(g), [g]);
-  const origin = origins[active],
-    d = goals[target];
+  const matrix = useMemo(
+    () =>
+      origins.map((o) =>
+        goals.map((v) => make(o, v.time, mode).route(v.point)),
+      ),
+    [origins, goals, mode, make],
+  );
+  const { ranking, rows, total, covered, common } = assess(matrix, goals);
+  const pairRanking = useMemo(
+    () => (dual ? rankPair(matrix, pair) : []),
+    [dual, matrix, pair],
+  );
+  const filtering = dual && qualifiedOnly;
+  const eligible = useMemo(
+    () => new Set(pairRanking.map((r) => r.i)),
+    [pairRanking],
+  );
+  const visibleRows = filtering ? rows.filter((r) => eligible.has(r.i)) : rows;
+  const fallback = filtering && !eligible.has(activeChoice);
+  const active = fallback ? (pairRanking[0]?.i ?? activeChoice) : activeChoice;
+  const origin = origins[active];
+  const d = goals[target];
+  const clicked =
+    selection?.home === origin && selection.goal === d ? selection.cell : null;
+  const cell = (value: WalkCell | null) =>
+    setSelection(value ? { home: origin, goal: d, cell: value } : null);
+  const highlights = useMemo(() => {
+    return {
+      homes: origins.map((home, i) =>
+        filtering && !eligible.has(i) ? null : home,
+      ),
+      destinations: pair.map((v) => v.point),
+    };
+  }, [origins, filtering, eligible, pair]);
   const current = useMemo(
     () => make(origin, d.time, mode),
     [make, origin, d.time, mode],
@@ -143,15 +173,6 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         .sort((a, b) => a.seconds - b.seconds),
     [grid, limit],
   );
-  const matrix = useMemo(
-    () =>
-      origins.map((o) =>
-        goals.map((v) => make(o, v.time, mode).route(v.point)),
-      ),
-    [origins, goals, mode, make],
-  );
-  const { ranking, rows, total, covered, common } = assess(matrix, goals);
-  const pairRanking = dual ? rankPair(matrix, pair) : [];
   const longest = dual
     ? Math.max(
         1,
@@ -518,7 +539,12 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             {!dual && "每週趟數以單程計，0 趟略過該項。"}
           </small>
         </div>
-        <div className="tripView">
+        {filtering && !visibleRows.length && (
+          <p className="tripView">
+            目前沒有符合兩人時間上限的住所可在地圖顯示。
+          </p>
+        )}
+        <div className="tripView" hidden={filtering && !visibleRows.length}>
           <div className="tripBar">
             {cuts.map((t) => (
               <button
@@ -607,6 +633,20 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             <p>
               兩人皆在上限內才列入排序。先比較較久的一程，再比較兩人總時間。缺路網或班距估算列為待確認。
             </p>
+            <label className="tripBar">
+              <input
+                type="checkbox"
+                checked={qualifiedOnly}
+                onChange={(e) => {
+                  filterQualified(e.target.checked);
+                  cell(null);
+                }}
+              />
+              只看兩人都符合的住所
+            </label>
+            <p role="status">
+              顯示 {visibleRows.length}／{rows.length} 個住所
+            </p>
             {pairRanking.length ? (
               <ol>
                 {pairRanking.map((r, i) => (
@@ -621,7 +661,12 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                 ))}
               </ol>
             ) : (
-              <p>目前沒有兩人都符合的候選住所。請查看下方各路線結果。</p>
+              <p>
+                目前沒有兩人都符合的候選住所。
+                {filtering
+                  ? "關閉篩選可查看各路線原因。"
+                  : "請查看下方各路線結果。"}
+              </p>
             )}
           </>
         ) : (
@@ -649,7 +694,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             )}
           </>
         )}
-        {rows.map((r) => (
+        {visibleRows.map((r) => (
           <div
             key={r.i}
             className={dual ? "tripRow commuteCandidate" : "tripRow"}

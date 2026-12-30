@@ -1,5 +1,14 @@
 # CityScope 發布檢查
 
+## v1.10.2
+
+- [x] 本機型別檢查、建置及 121 項 Node 測試通過。
+- [x] 在桌機與手機寬度確認雙人通勤篩選、零結果提示及取消篩選，並重跑住所配對與一般通勤流程。
+- [x] 更新 README 與更新紀錄。使用 `node scripts/next-version.mjs` 重跑新增流程。
+- [ ] 外部驗收 X01～X03、X05、X06 保留待驗。設備及紀錄要求見 [v1.10.0](#v1100)。
+
+部署以 [GitHub Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml?query=branch%3Amain) 與[正式站版本檔](https://lily09-project.github.io/CityScope/version.txt)為準。
+
 ## v1.10.1
 
 - [x] 本機型別檢查、正式建置及 121 項 Node 測試通過。
