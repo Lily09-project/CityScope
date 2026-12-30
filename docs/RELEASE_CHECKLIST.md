@@ -1,5 +1,16 @@
 # CityScope 發布檢查
 
+## v1.10.3
+
+- [x] 深藍導覽列標示目前頁面，城市天際線串起地圖和各分析頁。生活圈統計、地點比較、通勤與選址表單採用一致的分區與選取提示。
+- [x] 本機型別檢查、正式建置與 121 項 Node 測試通過。
+- [x] 9 種視窗尺寸通過版面檢查。桌機、平板及手機模擬操作通過，並重跑 `scripts/next-version.mjs`。
+- [x] 11 個畫面或狀態在兩種寬度與深淺色模式下共 44 組 axe 與對比檢查通過。
+- [x] 更新 README、桌機及手機截圖、深色模式預覽與更新紀錄。
+- [ ] 外部驗收 X01～X03、X05、X06 保留待驗。設備及紀錄要求見 [v1.10.0](#v1100)。
+
+部署以 [GitHub Actions](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml?query=branch%3Amain) 與[正式站版本檔](https://lily09-project.github.io/CityScope/version.txt)為準。
+
 ## v1.10.2
 
 - [x] 本機型別檢查、建置及 121 項 Node 測試通過。
