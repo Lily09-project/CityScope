@@ -11,6 +11,9 @@ import { useMemo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   MapPinned,
+  Building2,
+  Compass,
+  TrendingUp,
   Columns2,
   List,
   Map as MapIcon,
@@ -49,6 +52,7 @@ import { palette } from "./palette.ts";
 import { rememberScroll } from "./navigation.ts";
 import { stamp } from "./stamp.ts";
 import "./style.css";
+import "./atlas.css";
 import { labelTheme } from "./theme";
 
 const root = createRoot(document.getElementById("root")!);
@@ -215,9 +219,9 @@ function Header({
             MapPin,
             Database,
             TrainFront,
-            MapPinned,
-            MapPin,
-            ChartNoAxesColumn,
+            Building2,
+            Compass,
+            TrendingUp,
           ][i];
           return (
             <a

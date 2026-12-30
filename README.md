@@ -6,7 +6,7 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.10.2**　雙人通勤選址可勾選「只看兩人都符合的住所」，同步篩選結果卡片與地圖上的住所。結果區會顯示篩選後的數量。[完整更新](CHANGELOG.md) · [發布檢查與外部待驗](docs/RELEASE_CHECKLIST.md)
+> **v1.10.3**　深藍導覽列標示目前頁面，城市天際線串起地圖和各分析頁。生活圈統計、地點比較、通勤與選址表單採用一致的分區與選取提示。[完整更新](CHANGELOG.md) · [發布檢查與外部待驗](docs/RELEASE_CHECKLIST.md)
 >
 > [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
 
@@ -15,6 +15,8 @@
 | 桌機 · 大安森林公園周邊 | 手機 · 點選位置與查看設施 |
 | --- | --- |
 | ![地圖與距離明細](docs/screenshots/desktop.png) | ![手機地圖及生活圈清單](docs/screenshots/mobile.png) |
+
+[查看深色模式](docs/screenshots/redesign-dark.png)。截圖未載入外部街道底圖，保留生活圈和設施標記。
 
 | 頁面 | 可以做什麼 | 方法與限制 |
 | --- | --- | --- |

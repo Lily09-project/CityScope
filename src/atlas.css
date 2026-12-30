@@ -1,0 +1,316 @@
+/* Metropolitan atlas */
+@media screen {
+  :root {
+    --blue: #1359bd;
+    --muted: #49617b;
+    --line: #d4e0ed;
+    --surface: #fff;
+    --tint: #edf5ff;
+    --sky: #dff3ff;
+    --navy: #102b50;
+    --shadow: 0 2px 3px #193d6806, 0 8px 24px #193d680b;
+    background: #f0f5fa;
+    color: #102d4b;
+    accent-color: var(--blue);
+  }
+  html.dark {
+    --surface: #18293b;
+    --tint: #223951;
+    --sky: #193855;
+    --navy: #091c33;
+    --line: #38526c;
+    --shadow: 0 6px 20px #03101f29;
+  }
+  html body header {
+    background: var(--navy);
+    border: none;
+    color: #fff;
+    box-shadow: 0 2px 8px #07173318;
+  }
+  header .logo,
+  html header .logo:hover {
+    color: white;
+    background: none;
+  }
+  html header .logo svg {
+    background: #6ee4ed;
+    color: #0a3057;
+    border-radius: 12px 12px 12px 3px;
+  }
+  header nav a,
+  header .date {
+    color: #d0e0f4;
+  }
+  html header nav a:hover,
+  html header .date:hover {
+    background: #203f68;
+    color: white;
+  }
+  html header nav .here {
+    color: white;
+    background: #214570;
+    border-color: #71e1eb;
+  }
+  header nav .here svg {
+    color: #78eaf1;
+  }
+  header nav em {
+    background: #d4f7fb;
+    color: #124263;
+  }
+  html header #theme {
+    background: #203f68;
+    border-color: #587594;
+    color: #fff;
+  }
+  html header #theme:hover {
+    background: #345984;
+  }
+  @media (min-width: 1100px) {
+    header nav {
+      gap: 3px;
+    }
+    header nav a {
+      padding-inline: clamp(7px, 0.85vw, 16px);
+    }
+    header {
+      gap: 2vw;
+    }
+  }
+  html .viewbar {
+    box-shadow: 0 3px 12px #0b31540a;
+    background: var(--surface);
+  }
+  html .viewbar button[aria-pressed="true"] {
+    background: var(--tint);
+    color: var(--blue);
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  .viewbar strong {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .viewbar strong:before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #18ab99;
+    box-shadow: 0 0 0 4px #18ab991a;
+    flex: none;
+  }
+  html .map.leaflet-container,
+  html .journeyMap.leaflet-container {
+    background-color: #e7eff5;
+    background-image:
+      linear-gradient(#84a4bb2b 1px, transparent 1px),
+      linear-gradient(90deg, #84a4bb2b 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .mapwrap :is(.mapbuttons button, .mapbar button, .key, .layerBox) {
+    box-shadow: 0 3px 12px #11305221;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .explore aside {
+    box-shadow: 4px 0 20px #10396014;
+  }
+  .heading h1,
+  main > h1 {
+    background:
+      linear-gradient(90deg, var(--sky) 28%, transparent 70%),
+      url(./skyline.svg) right bottom/auto 100% no-repeat,
+      var(--sky);
+    border-radius: 16px;
+    line-height: 1.35;
+    letter-spacing: 0.035em;
+  }
+  main > h1 {
+    padding: 24px;
+    margin-bottom: 20px;
+    font-size: 30px;
+  }
+  main .back {
+    font-weight: 600;
+    gap: 6px;
+  }
+  @media (min-width: 761px) {
+    .heading h1 {
+      margin: -26px -26px 14px;
+      border-radius: 0;
+      padding: 19px 26px;
+      font-size: 25px;
+      background-size:
+        auto,
+        min(70%, 312px) auto,
+        auto;
+    }
+  }
+  html .picker {
+    background: var(--surface);
+    border-color: color-mix(in srgb, var(--blue) 38%, var(--surface));
+    height: 48px;
+    box-shadow: var(--shadow);
+    border-radius: 12px;
+  }
+  .picker > svg {
+    color: var(--blue);
+  }
+  html .picker:focus-within {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 18%, transparent);
+  }
+  .picker input::placeholder {
+    color: var(--muted);
+  }
+  .switcher > div {
+    background: var(--surface);
+  }
+  html .switcher .chosen {
+    border-color: var(--blue);
+    background: var(--tint);
+    color: var(--blue);
+  }
+  .place h2 {
+    font-size: 23px;
+    line-height: 1.4;
+  }
+  .place .local-counts {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--tint);
+    margin-block: 10px;
+  }
+  .place .metric {
+    border-color: var(--line);
+    padding-block: 13px;
+  }
+  .place .metric span {
+    border-radius: 50%;
+  }
+  .place .metric b {
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+  html .explore .cta,
+  html main button.blue {
+    color: white;
+    background: linear-gradient(100deg, #124baa, #1066cc);
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 5px 14px #145abc30;
+  }
+  html .explore .cta:hover,
+  html main button.blue:hover {
+    background: #103f96;
+  }
+  html .explore .cta {
+    box-shadow:
+      0 -8px 14px var(--surface),
+      0 5px 14px #145abc30;
+    z-index: 1;
+  }
+  html
+    main
+    :is(
+      .card,
+      .tripForm,
+      .tripView,
+      .tripTable,
+      .recAsk,
+      .recColumns section,
+      .tr-panel,
+      .costGrid > section
+    ) {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    background: var(--surface);
+  }
+  main
+    :is(.card, .tripTable, .recAsk, .recColumns section, .tr-panel)
+    > h2:first-child,
+  main .costHead h2 {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--blue);
+    letter-spacing: 0.02em;
+  }
+  main h2 svg {
+    color: var(--blue);
+  }
+  html
+    main
+    :is(.tripForm, .settings, .rec, .tr-controls, .costFields)
+    :is(
+      select,
+      input:not([type="range"], [type="checkbox"], [type="radio"]),
+      textarea
+    ) {
+    background: var(--surface);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+  html main :is(.recEmpty, .tr-empty, .note, .qualityGrid article) {
+    background: var(--tint);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  html main details,
+  .place details {
+    background: var(--tint);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  main details[open] > summary,
+  .place details[open] > summary {
+    color: var(--blue);
+  }
+  main :is(.jumps, .tr-controls, .tripLegend) {
+    padding-block: 8px;
+  }
+  main :is(th, td) {
+    border-color: var(--line);
+  }
+  main thead th {
+    background: var(--tint);
+    font-weight: 700;
+  }
+  main tbody tr:hover td {
+    box-shadow: inset 0 0 0 100vmax #4998e70e;
+  }
+  @media (max-width: 760px) {
+    main > h1,
+    .infoOnly .heading h1 {
+      padding: 16px;
+      font-size: 23px;
+      background-size:
+        auto,
+        60% auto,
+        auto;
+    }
+    .split .drawerHandle:before {
+      background: var(--blue);
+    }
+    .split .heading p {
+      margin: 4px 0 12px;
+    }
+    .viewbar strong:before {
+      display: none;
+    }
+    .place .metric b {
+      font-size: 16px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(button, header a, .picker, summary) {
+      transition:
+        background-color 0.15s,
+        color 0.15s,
+        border-color 0.15s,
+        box-shadow 0.15s;
+    }
+  }
+}
