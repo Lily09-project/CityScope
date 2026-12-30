@@ -8,6 +8,8 @@ import {
   planner,
   assess,
   rankPair,
+  suggestLimits,
+  monthlyTrip,
   timeMargin,
   times,
   hours,
@@ -114,6 +116,10 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const [origins, setOrigins] = useState<Point[]>(first.origins);
   const [general, setGeneral] = useState<Goal[]>(first.goals);
   const [dual, setDual] = useState(false);
+  const [fair, sortFair] = useState(false);
+  const [days, setDays] = useState(20);
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [fares, setFares] = useState(["", ""]);
   const [qualifiedOnly, filterQualified] = useState(false);
   const [pair, setPair] = useState<[Goal, Goal]>(() => [
     { ...goal(0), limit: 40 },
@@ -147,11 +153,16 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
       ),
     [origins, goals, mode, make],
   );
-  const { ranking, rows, total, covered, common } = assess(matrix, goals);
-  const pairRanking = useMemo(
-    () => (dual ? rankPair(matrix, pair) : []),
-    [dual, matrix, pair],
+  const { ranking, rows, total, covered, common } = useMemo(
+    () => assess(matrix, goals),
+    [matrix, goals],
   );
+  const pairRanking = useMemo(
+    () => (dual ? rankPair(matrix, pair, fair) : []),
+    [dual, matrix, pair, fair],
+  );
+  const suggestion =
+    dual && !pairRanking.length ? suggestLimits(matrix, pair) : undefined;
   const filtering = dual && qualifiedOnly;
   const eligible = useMemo(
     () => new Set(pairRanking.map((r) => r.i)),
@@ -189,6 +200,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const longest = dual
     ? Math.max(
         1,
+        ...pair.map((g) => g.limit * 60),
         ...matrix.flatMap((row) =>
           row.map((r) => (typeof r === "string" ? 0 : r.seconds)),
         ),
@@ -342,7 +354,9 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         雙人通勤選址
       </button>
       {dual && (
-        <p>選擇候選住所與兩人的工作地點，可各自設定出發時窗和單程上限。</p>
+        <p>
+          選擇候選住所與兩人的工作地點，可各自設定出發時窗和單程上限。下方可切換公平排序或試算月費。沒有符合的住所時，可先查看建議再決定是否套用。
+        </p>
       )}
       <div className="tripBar">
         <select
@@ -644,7 +658,11 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         {dual ? (
           <>
             <p>
-              兩人皆在上限內才列入排序。先比較較久的一程，再比較兩人總時間。缺路網或班距估算列為待確認。
+              兩人皆在上限內才列入排序。
+              {fair
+                ? "先比較兩人時間差，再比較較久的一程與總時間。"
+                : "先比較較久的一程，再比較兩人總時間。"}
+              缺路網或班距估算列為待確認。
             </p>
             <label className="tripBar">
               <input
@@ -657,6 +675,102 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
               />
               只看兩人都符合的住所
             </label>
+            <label className="tripBar">
+              <input
+                type="checkbox"
+                checked={fair}
+                onChange={(e) => sortFair(e.target.checked)}
+              />
+              優先縮小兩人時間差
+            </label>
+            <details className="tripBudget">
+              <summary>估算每月通勤時間與交通費</summary>
+              <p>
+                兩人每月通勤天數相同，來回按去程兩倍估算。先填共用票價，再按住所調整。個別欄位留空會沿用共用票價，兩者都未填則不計金額。
+              </p>
+              <div className="tripBar">
+                <label>
+                  每月通勤天數{" "}
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={days}
+                    onChange={(e) =>
+                      setDays(
+                        Math.min(31, Math.max(1, Math.round(+e.target.value))),
+                      )
+                    }
+                  />
+                </label>
+                {fares.map((fare, j) => (
+                  <label key={j}>
+                    {labels[j]}單程費用（元）{" "}
+                    <input
+                      inputMode="numeric"
+                      size={6}
+                      maxLength={5}
+                      value={fare}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (/^\d*$/.test(v))
+                          setFares(fares.map((x, k) => (k === j ? v : x)));
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+              {visibleRows.map((r) => {
+                const keys = pair.map((g, i) =>
+                  JSON.stringify([
+                    mode,
+                    key(origins[r.i]),
+                    key(g.point),
+                    i,
+                    g.time,
+                  ]),
+                );
+                const sum = monthlyTrip(
+                  r.routes,
+                  days,
+                  fares.map((v, i) => overrides[keys[i]] || v),
+                );
+                return (
+                  <div className="fareRow" key={r.i}>
+                    <b>
+                      {letters[r.i]} · {origins[r.i].name}
+                    </b>
+                    {sum && (
+                      <div className="tripBar">
+                        {keys.map((k, i) => (
+                          <label key={k}>
+                            {letters[r.i]} · {labels[i]}票價（元）{" "}
+                            <input
+                              inputMode="numeric"
+                              size={6}
+                              maxLength={5}
+                              placeholder={fares[i] || "未填"}
+                              value={overrides[k] ?? ""}
+                              onChange={(e) => {
+                                const v = e.target.value;
+                                if (/^\d*$/.test(v))
+                                  setOverrides((prev) => ({ ...prev, [k]: v }));
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    <span>
+                      {sum
+                        ? `每月合計 ${(sum.seconds / 3600).toFixed(1)} 小時 · ${sum.amount === null ? "請填兩人票價" : sum.amount.toLocaleString("zh-TW") + " 元"}`
+                        : "路線待確認，暫不估算"}
+                    </span>
+                  </div>
+                );
+              })}
+            </details>
+            <small>兩人共用時間刻度，直線標示各自的上限。</small>
             <p role="status">
               顯示 {visibleRows.length}／{rows.length} 個住所
             </p>
@@ -664,22 +778,51 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
               <ol>
                 {pairRanking.map((r, i) => (
                   <li key={r.i}>
-                    {r.slowest === pairRanking[i - 1]?.slowest &&
+                    {(!fair || r.gap === pairRanking[i - 1]?.gap) &&
+                    r.slowest === pairRanking[i - 1]?.slowest &&
                     r.total === pairRanking[i - 1]?.total
                       ? "同分 · "
                       : ""}
                     {letters[r.i]} {origins[r.i].name} · 較久一程{" "}
                     {duration(r.slowest)} · 合計 {duration(r.total)}
+                    {fair && " · 相差 " + duration(r.gap)}
                   </li>
                 ))}
               </ol>
             ) : (
-              <p>
-                目前沒有兩人都符合的候選住所。
-                {filtering
-                  ? "關閉篩選可查看各路線原因。"
-                  : "請查看下方各路線結果。"}
-              </p>
+              <div className="limitHint">
+                <p>
+                  目前沒有兩人都符合的候選住所。
+                  {filtering
+                    ? "關閉篩選可查看各路線原因。"
+                    : "請查看下方各路線結果。"}
+                </p>
+                {suggestion ? (
+                  <>
+                    <p>
+                      合計最少放寬 {suggestion.extra} 分鐘可納入{" "}
+                      {letters[suggestion.i]} · {origins[suggestion.i].name}
+                      。第一人上限 {suggestion.limits[0]} 分鐘，第二人上限{" "}
+                      {suggestion.limits[1]} 分鐘。
+                    </p>
+                    <button
+                      onClick={() => {
+                        setPair([
+                          { ...pair[0], limit: suggestion.limits[0] },
+                          { ...pair[1], limit: suggestion.limits[1] },
+                        ]);
+                        choose(suggestion.i);
+                        cell(null);
+                        share("");
+                      }}
+                    >
+                      套用建議上限
+                    </button>
+                  </>
+                ) : (
+                  <small>缺少可核實的路線或超出 360 分鐘，無法建議。</small>
+                )}
+              </div>
             )}
           </>
         ) : (
@@ -733,6 +876,13 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                 {dual && <Margin seconds={timeMargin(x, goals[i].limit)} />}
                 {dual && typeof x !== "string" && (
                   <span className="commuteBar" aria-hidden="true">
+                    <i
+                      style={{
+                        left:
+                          Math.min(99, (100 * goals[i].limit * 60) / longest) +
+                          "%",
+                      }}
+                    />
                     <span
                       className={x.estimated ? "estimated" : ""}
                       style={{ width: (100 * x.seconds) / longest + "%" }}

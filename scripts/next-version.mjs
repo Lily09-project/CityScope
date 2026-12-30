@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
-import { rankPair, timeMargin } from "../src/commuting.ts";
+import {
+  rankPair,
+  timeMargin,
+  suggestLimits,
+  monthlyTrip,
+} from "../src/commuting.ts";
 
 const read = (name) =>
   JSON.parse(readFileSync("public/" + name + ".json", "utf8"));
@@ -17,6 +22,50 @@ for (const [name, areas, kinds] of [
   for (const kind of kinds) assert(rows.some((r) => r[0] === kind));
 }
 const route = (seconds, estimated = false) => ({ seconds, estimated });
+const goals = [{ limit: 10 }, { limit: 10 }];
+assert.equal(
+  suggestLimits(
+    [
+      ["unknown", route(1)],
+      [route(610, true), route(200)],
+    ],
+    goals,
+  ),
+  undefined,
+);
+assert.deepEqual(
+  suggestLimits(
+    [
+      [route(601), route(500)],
+      [route(722), route(600)],
+    ],
+    goals,
+  ).limits,
+  [11, 10],
+);
+assert.equal(
+  rankPair(
+    [
+      [route(10), route(40)],
+      [route(50), route(50)],
+    ],
+    goals,
+    true,
+  )[0].i,
+  1,
+);
+assert.deepEqual(monthlyTrip([route(300), route(600)], 20, ["10", "20"]), {
+  seconds: 36000,
+  amount: 1200,
+});
+assert.equal(
+  monthlyTrip([route(300), route(600)], 20, ["", "20"]).amount,
+  null,
+);
+assert.equal(
+  monthlyTrip([route(300, true), route(600)], 20, ["10", "20"]),
+  null,
+);
 assert.equal(timeMargin(route(599), 10), 1);
 assert.equal(timeMargin(route(600), 10), 0);
 assert.equal(timeMargin(route(601), 10), -1);
@@ -54,6 +103,29 @@ try {
     await page.route("**/newtaipei-osm.json", (r) =>
       ++attempts === 1 ? r.abort() : r.continue(),
     );
+    await page.goto(base);
+    await page.locator(".shortlist>button").click();
+    if (width === 375) await page.getByText("下一處", { exact: true }).click();
+    else
+      await page
+        .locator(".switcher>div")
+        .nth(1)
+        .locator("button")
+        .first()
+        .click();
+    await page.locator(".shortlist>button").click();
+    await page.reload();
+    await page.locator(".savedPin").first().waitFor({ state: "attached" });
+    assert.equal(await page.locator(".savedPin").count(), 2);
+    await page.locator(".shortlist summary").click();
+    await page.getByText("比較收藏住所", { exact: true }).click();
+    await page.locator(".radar summary").click();
+    assert.equal((await page.locator(".radar svg circle").count()) >= 6, true);
+    await page
+      .locator(".score small")
+      .filter({ hasText: "原始分數" })
+      .first()
+      .waitFor();
     await page.goto(base + "#/areas");
     const district = page.getByLabel("行政區", { exact: true });
     await page.waitForFunction(() =>
@@ -108,6 +180,22 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    await page.getByLabel("優先縮小兩人時間差").check();
+    assert.match(await result.locator("ol").innerText(), /相差/);
+    await result.locator(".tripBudget summary").click();
+    await page.getByLabel("第一人單程費用").fill("10");
+    await page.getByLabel("第二人單程費用").fill("20");
+    assert.match(await result.locator(".tripBudget").innerText(), /1,200 元/);
+    await page.getByLabel("A · 第一人票價").fill("25");
+    assert.match(
+      await result.locator(".fareRow").first().innerText(),
+      /1,800 元/,
+    );
+    await page.getByLabel("A · 第一人票價").clear();
+    assert.match(
+      await result.locator(".fareRow").first().innerText(),
+      /1,200 元/,
+    );
     await filtered.check();
     assert.equal(
       await result.locator(".commuteCandidate").count(),
@@ -118,6 +206,10 @@ try {
     assert.equal(await result.locator(".commuteCandidate").count(), 0);
     assert.equal(await page.locator(".journeyMap").isVisible(), false);
     assert.match(await result.getByRole("status").innerText(), /顯示 0／2/);
+    await result.getByText("套用建議上限").click();
+    await result.locator("ol li").first().waitFor();
+    await page.getByLabel("第一人上限分鐘").fill("1");
+    await page.getByLabel("第二人上限分鐘").fill("1");
     await filtered.uncheck();
     assert.equal(await result.locator(".commuteCandidate").count(), 2);
     assert.match(await result.innerText(), /超時/);

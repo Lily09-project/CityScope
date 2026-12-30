@@ -251,3 +251,41 @@
   outline: 2px solid #12273e;
   box-shadow: 0 0 0 4px white;
 }
+
+.limitHint,
+.tripBudget {
+  background: var(--tint);
+  padding: 14px;
+  border-radius: 12px;
+  margin-block: 12px;
+}
+.commuteCandidate .commuteBar {
+  position: relative;
+  height: 0.65rem;
+  display: flex;
+  align-items: center;
+}
+.commuteBar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #102a48;
+  box-shadow: 0 0 0 1px white;
+}
+.tripBudget input {
+  max-width: 7em;
+}
+
+.fareRow {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.fareRow b,
+.fareRow > span {
+  display: block;
+}
+.fareRow input::placeholder {
+  opacity: 1;
+  color: var(--muted);
+}
