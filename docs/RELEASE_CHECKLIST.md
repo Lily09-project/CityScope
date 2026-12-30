@@ -1,5 +1,14 @@
 # CityScope 發布檢查
 
+## v1.10.1
+
+- [x] 本機型別檢查、正式建置及 121 項 Node 測試通過。
+- [x] 在 1440 與 375 像素寬度驗證住所偏好問答、套用條件並產出候選清單。確認雙人通勤卡片、時間圖、地圖標記與切回一般模式。
+- [x] 原有新北補充點位、居住設施與雙人通勤排序回歸通過。更新 README 與更新紀錄。
+- [ ] 外部驗收 X01～X03、X05、X06 繼續待驗。設備及紀錄要求見 [v1.10.0](#v1100)。
+
+PR 通過後合併，由 [main 發布工作流程](https://github.com/Lily09-project/CityScope/actions/workflows/pages.yml?query=branch%3Amain) 部署。核對部署工作與[正式站版本檔](https://lily09-project.github.io/CityScope/version.txt)的 SHA。
+
 ## v1.10.0
 
 ### 本機驗收

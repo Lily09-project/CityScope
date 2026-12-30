@@ -610,6 +610,25 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           </button>
         )}
       </details>
+      <PreferenceMatch
+        areas={areas}
+        initialArea={draft.area}
+        apply={(area, primary, secondary) => {
+          const weights = features.map((label) =>
+            label === primary
+              ? secondary
+                ? 70
+                : 100
+              : label === secondary
+                ? 30
+                : 0,
+          );
+          undo([...history, draft]);
+          if (!size) resize(100);
+          edit({ area, weights });
+          say("已套用住所偏好。按「確認選址」即可查看候選地點及分數。");
+        }}
+      />
       <div className="recColumns">
         <section>
           <h2>01　需求條件</h2>
@@ -1061,5 +1080,69 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
         />
       )}
     </section>
+  );
+}
+
+const preferences = ["捷運", "單車", "公園", "圖書館"];
+
+function PreferenceMatch({
+  areas,
+  initialArea,
+  apply,
+}: {
+  areas: string[];
+  initialArea: string;
+  apply: (area: string, primary: string, secondary: string) => void;
+}) {
+  const [chosenArea, setArea] = useState("");
+  const area = areas.includes(chosenArea) ? chosenArea : initialArea;
+  const [primary, setPrimary] = useState(preferences[0]);
+  const [secondary, setSecondary] = useState("");
+  return (
+    <details className="recAsk">
+      <summary>理想住所配對</summary>
+      <div className="recRow">
+        <label>
+          想住哪一區？
+          <select value={area} onChange={(e) => setArea(e.target.value)}>
+            {areas.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          最看重什麼？
+          <select
+            value={primary}
+            onChange={(e) => {
+              setPrimary(e.target.value);
+              if (secondary === e.target.value) setSecondary("");
+            }}
+          >
+            {preferences.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          也希望附近有什麼？
+          <select
+            value={secondary}
+            onChange={(e) => setSecondary(e.target.value)}
+          >
+            <option value="">先看主要偏好</option>
+            {preferences
+              .filter((name) => name !== primary)
+              .map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <button type="button" onClick={() => apply(area, primary, secondary)}>
+        套用住所偏好
+      </button>
+      <p>選兩項時，主要偏好占 70%，次要偏好占 30%。可在需求條件調整。</p>
+    </details>
   );
 }

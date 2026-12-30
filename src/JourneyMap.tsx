@@ -52,6 +52,7 @@ export default function JourneyMap({
   cells,
   result,
   select,
+  highlights,
 }: {
   graph: Walk;
   origin: Point;
@@ -59,6 +60,7 @@ export default function JourneyMap({
   cells: WalkCell[];
   result: Result | string;
   select: (c: WalkCell) => void;
+  highlights?: { homes: Point[]; destinations: Point[] };
 }) {
   const el = useRef<HTMLDivElement>(null);
   const pick = useRef(select);
@@ -136,15 +138,69 @@ export default function JourneyMap({
         }).addTo(m);
       }
     }
-    for (const [i, ll] of [origin.ll, dest.ll].entries()) {
-      L.marker(lat(ll), {
-        title: i ? "目的地" : "出發點",
+    const markers = highlights
+      ? [
+          ...highlights.homes.map((p, i) => ({
+            ll: p.ll,
+            label: "ABCD"[i],
+            title: "住所 " + "ABCD"[i] + " " + p.name,
+            arrival: false,
+            active: p.id === origin.id,
+          })),
+          ...highlights.destinations.map((p, i) => ({
+            ll: p.ll,
+            label: String(i + 1),
+            title: "工作地點 " + (i + 1) + " " + p.name,
+            arrival: true,
+            active: p.id === dest.id,
+          })),
+          ...(dest.id === "cell"
+            ? [
+                {
+                  ll: dest.ll,
+                  label: "終",
+                  title: "所選格心",
+                  arrival: true,
+                  active: true,
+                },
+              ]
+            : []),
+        ]
+      : [origin, dest].map((p, i) => ({
+          ll: p.ll,
+          label: i ? "終" : "起",
+          title: i ? "目的地" : "出發點",
+          arrival: !!i,
+          active: false,
+        }));
+    const grouped = new Map<string, typeof markers>();
+    for (const [i, marker] of markers.entries()) {
+      const key = highlights ? marker.ll.join(",") : String(i);
+      const same = grouped.get(key) ?? [];
+      same.push(marker);
+      grouped.set(key, same);
+    }
+    for (const same of grouped.values()) {
+      const ll = lat(same[0].ll);
+      if (highlights) segments.push(ll);
+      const title = same.map((m) => m.title).join("、");
+      const label = same.map((m) => m.label).join("·");
+      const width = Math.max(30, label.length * 9 + 10);
+      const pin = L.marker(ll, {
+        title,
+        alt: title,
+        keyboard: !highlights,
+        interactive: !highlights,
         icon: L.divIcon({
-          className: "tripPin" + (i ? " arrival" : ""),
-          iconSize: [30, 30],
-          html: i ? "終" : "起",
+          className:
+            "tripPin" +
+            (same.every((m) => m.arrival) ? " arrival" : "") +
+            (same.some((m) => m.active) ? " active" : ""),
+          iconSize: [width, 30],
+          html: label,
         }),
       }).addTo(m);
+      pin.getElement()?.setAttribute("aria-label", title);
     }
     function fit() {
       m.invalidateSize();
@@ -160,7 +216,7 @@ export default function JourneyMap({
       resize.disconnect();
       m.remove();
     };
-  }, [origin, dest, cells, result, graph]);
+  }, [origin, dest, cells, result, graph, highlights]);
   return (
     <div
       className="journeyMap"
