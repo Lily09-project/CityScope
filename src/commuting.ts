@@ -260,7 +260,7 @@ export function suggestLimits(
 }
 export function monthlyTrip(
   routes: (Result | string)[],
-  days: number,
+  days: number | [number, number],
   fares: string[],
 ) {
   if (
@@ -268,13 +268,19 @@ export function monthlyTrip(
     routes.some((r) => typeof r === "string" || r.estimated)
   )
     return null;
-  const seconds =
-    routes.reduce((n, r) => n + (typeof r === "string" ? 0 : r.seconds), 0) *
-    days *
-    2;
+  const counts = typeof days === "number" ? [days, days] : days;
+  if (counts.some((n) => !Number.isInteger(n) || n < 0 || n > 31)) return null;
+  const seconds = routes.reduce(
+    (n, r, i) => n + (typeof r === "string" ? 0 : r.seconds) * counts[i] * 2,
+    0,
+  );
   const amount =
-    fares.length === 2 && fares.every((x) => /^\d{1,5}$/.test(x))
-      ? (Number(fares[0]) + Number(fares[1])) * days * 2
+    fares.length === 2 &&
+    fares.every((x, i) => !counts[i] || /^\d{1,5}$/.test(x))
+      ? fares.reduce(
+          (n, x, i) => n + (counts[i] ? Number(x) * counts[i] * 2 : 0),
+          0,
+        )
       : null;
   return { seconds, amount };
 }

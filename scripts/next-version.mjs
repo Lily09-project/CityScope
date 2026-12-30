@@ -182,7 +182,7 @@ try {
     );
     await page.getByLabel("優先縮小兩人時間差").check();
     assert.match(await result.locator("ol").innerText(), /相差/);
-    await result.locator(".tripBudget summary").click();
+    await result.locator(".tripBudget > summary").click();
     await page.getByLabel("第一人單程費用").fill("10");
     await page.getByLabel("第二人單程費用").fill("20");
     assert.match(await result.locator(".tripBudget").innerText(), /1,200 元/);

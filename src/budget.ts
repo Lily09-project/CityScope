@@ -77,3 +77,17 @@ export const example: Home[] = [
     },
   ],
 }));
+
+export function moving(rent: string, income: string, extras: string[]) {
+  const monthly = amount(rent),
+    pay = amount(income);
+  const fees = extras.map((s) => amount(s));
+  return {
+    monthly,
+    ratio: pay && monthly !== null ? (monthly / pay) * 100 : null,
+    initial:
+      monthly !== null && fees.every((n) => n !== null)
+        ? fees.reduce<number>((sum, n) => sum + (n ?? 0), monthly)
+        : null,
+  };
+}

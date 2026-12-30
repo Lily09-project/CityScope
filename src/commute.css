@@ -289,3 +289,36 @@
   opacity: 1;
   color: var(--muted);
 }
+
+.tripPin.jointPin {
+  outline: 4px solid #13804c;
+  outline-offset: 2px;
+}
+.tripBudget input {
+  max-width: 100%;
+}
+.homeReport h3 {
+  font-size: 1rem;
+}
+@media print {
+  body.printHomes
+    :is(#root, main, .journeys, .tripTable, .tripBudget, .fareRow) {
+    display: block !important;
+    color: black;
+    background: white;
+    overflow: visible;
+  }
+  body.printHomes
+    :is(main, .journeys, .tripTable, .tripBudget, .fareRow)
+    > :not(.journeys, .tripTable, .tripBudget, .fareRow, .homeReport) {
+    display: none !important;
+  }
+  body.printHomes .tripBudget::before {
+    content: "CityScope ｜ 雙人選址報告 · 歷史班表試算，回程按去程估算（金額為新臺幣）";
+    font-weight: bold;
+  }
+  body.printHomes .homeReport {
+    break-inside: avoid;
+    color: black;
+  }
+}

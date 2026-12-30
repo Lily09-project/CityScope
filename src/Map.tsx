@@ -40,6 +40,7 @@ export default function MapPanel({
   const container = useRef<HTMLDivElement>(null),
     map = useRef<L.Map | null>(null);
   const [layers, setLayers] = useState<Kind[]>(["metro", "parks"]);
+  const [heat, setHeat] = useState(false);
   const [street, setStreet] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -260,6 +261,40 @@ export default function MapPanel({
   useEffect(() => {
     map.current!.panTo(coords(selected.ll), { animate: false });
   }, [selected]);
+  useEffect(() => {
+    if (!heat) return;
+    const m = map.current!,
+      group = L.layerGroup().addTo(m);
+    const bins = new Map<string, { x: number; y: number; n: number }>();
+    for (const p of points) {
+      if (p.kind === "pin" || !layers.includes(p.kind)) continue;
+      const x = Math.floor(p.ll[0] * 200) / 200,
+        y = Math.floor(p.ll[1] * 200) / 200;
+      const id = x + "," + y;
+      const cell = bins.get(id) ?? { x, y, n: 0 };
+      cell.n++;
+      bins.set(id, cell);
+    }
+    for (const { x, y, n } of bins.values()) {
+      L.rectangle(
+        [
+          [y, x],
+          [y + 0.005, x + 0.005],
+        ],
+        {
+          stroke: false,
+          interactive: false,
+          fillOpacity: 0.42,
+          fillColor: n >= 6 ? "#dc4840" : n >= 3 ? "#ffad12" : "#46b5a5",
+        },
+      )
+        .addTo(group)
+        .bringToBack();
+    }
+    return () => {
+      group.remove();
+    };
+  }, [points, heat, layers]);
   return (
     <section id="map-panel" className="mapwrap" aria-label="生活圈地圖">
       <div
@@ -299,6 +334,19 @@ export default function MapPanel({
             role="group"
             aria-label="顯示圖層"
           >
+            <label>
+              <input
+                type="checkbox"
+                checked={heat}
+                onChange={(e) => setHeat(e.target.checked)}
+              />
+              機能熱力圖
+            </label>
+            {heat && (
+              <small>
+                每格 0.005°，統計勾選圖層的公開點位，空白可能缺資料。
+              </small>
+            )}
             {kinds.map((k, i) => (
               <div key={k}>
                 <label>
@@ -361,6 +409,7 @@ export default function MapPanel({
         </button>
       </div>
       <div className="key">
+        {heat && <span>每格點數 · 青 1–2　橙 3–5　紅 6+</span>}
         {kinds.map(
           (k, i) =>
             layers.includes(k) && (
