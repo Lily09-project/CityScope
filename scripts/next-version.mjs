@@ -79,10 +79,32 @@ try {
     await page.getByLabel("目的地 第二人").selectOption({ index: 1 });
     const result = page.locator(".tripTable");
     assert.match(await result.locator("ol").innerText(), /較久一程/);
+    assert(
+      (await result.locator(".commuteCandidate .commuteBar").count()) >= 2,
+    );
+    assert.match(
+      await result.locator(".commuteCandidate").first().innerText(),
+      /多花|時間相同|時間差待確認/,
+    );
+    assert.match(
+      await page
+        .locator(".journeyMap .tripPin")
+        .allTextContents()
+        .then((labels) => labels.join(" ")),
+      /A/,
+    );
     await page.getByLabel("第一人上限分鐘").fill("1");
     assert.match(await result.innerText(), /超時/);
     await toggle.click();
     await result.getByRole("heading", { name: "每週通勤比較" }).waitFor();
+    await page.goto(base + "#/recommend");
+    await page.getByText("理想住所配對", { exact: true }).click();
+    await page.getByLabel("最看重什麼？").selectOption("公園");
+    await page.getByLabel("也希望附近有什麼？").selectOption("圖書館");
+    await page.getByRole("button", { name: "套用住所偏好" }).click();
+    await page.getByRole("button", { name: "確認選址" }).click();
+    await page.getByRole("heading", { name: /候選清單/ }).waitFor();
+    assert.match(await page.locator(".recList").innerText(), /大安區/);
     assert(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

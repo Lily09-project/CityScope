@@ -107,6 +107,13 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   ]);
   const goals = dual ? pair : general;
   const labels = dual ? ["第一人", "第二人"] : standardLabels;
+  const highlights = useMemo(
+    () => ({
+      homes: origins,
+      destinations: pair.map((v) => v.point),
+    }),
+    [origins, pair],
+  );
   const [mode, travel] = useState<Mode>(first.mode),
     [active, choose] = useState(0),
     [target, pick] = useState(0),
@@ -145,6 +152,14 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   );
   const { ranking, rows, total, covered, common } = assess(matrix, goals);
   const pairRanking = dual ? rankPair(matrix, pair) : [];
+  const longest = dual
+    ? Math.max(
+        1,
+        ...matrix.flatMap((row) =>
+          row.map((r) => (typeof r === "string" ? 0 : r.seconds)),
+        ),
+      )
+    : 1;
   const end = useMemo(
     () =>
       clicked ? { name: "所選格心", ll: clicked.ll, id: "cell" } : d.point,
@@ -526,6 +541,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
             result={result}
             cells={cells}
             select={cell}
+            highlights={dual ? highlights : undefined}
           />
           <div className="tripLegend">
             {cuts.map((t) => (
@@ -634,13 +650,19 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
           </>
         )}
         {rows.map((r) => (
-          <div key={r.i} className="tripRow">
+          <div
+            key={r.i}
+            className={dual ? "tripRow commuteCandidate" : "tripRow"}
+          >
             <b>
               {letters[r.i]} · {origins[r.i].name}　{r.status}
             </b>
             {r.routes.map((x, i) => (
               <button
                 key={i}
+                aria-pressed={
+                  dual ? active === r.i && target === i && !clicked : undefined
+                }
                 onClick={() => {
                   choose(r.i);
                   pick(i);
@@ -650,8 +672,17 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                 {labels[i]} ·{" "}
                 {typeof x === "string" ? "" : duration(x.seconds) + " · "}
                 {goals[i].weekly ? r.reasons[i] : "略過"}
+                {dual && typeof x !== "string" && (
+                  <span className="commuteBar" aria-hidden="true">
+                    <span
+                      className={x.estimated ? "estimated" : ""}
+                      style={{ width: (100 * x.seconds) / longest + "%" }}
+                    />
+                  </span>
+                )}
               </button>
             ))}
+            {dual && <small>{pairGap(r.routes)}</small>}
           </div>
         ))}
         <div className="tripBar">
@@ -701,6 +732,22 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     </section>
   );
 }
+function pairGap([a, b]: (Result | string)[]) {
+  if (
+    typeof a === "string" ||
+    typeof b === "string" ||
+    a.estimated ||
+    b.estimated
+  )
+    return "時間差待確認";
+  if (a.seconds === b.seconds) return "兩人單程時間相同";
+  return (
+    (a.seconds > b.seconds ? "第一人" : "第二人") +
+    "多花 " +
+    duration(Math.abs(a.seconds - b.seconds))
+  );
+}
+
 function Journey({
   result: r,
   from,
