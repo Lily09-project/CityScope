@@ -314,3 +314,141 @@
     }
   }
 }
+
+@media screen {
+  .shortlist,
+  .shortlist details > div,
+  .placeStepper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .shortlist {
+    margin-bottom: 12px;
+  }
+  .shortlist details {
+    margin: 0;
+    padding: 9px 12px;
+  }
+  .shortlist details[open] {
+    width: 100%;
+  }
+  .shortlist summary {
+    min-height: 24px;
+  }
+  .shortlist details button {
+    margin: 4px 0;
+  }
+  .shortlist [aria-pressed="true"] {
+    color: var(--blue);
+    background: var(--tint);
+  }
+  .shortlist small:empty {
+    display: none;
+  }
+  .savedPin:after {
+    content: "";
+    position: absolute;
+    right: -6px;
+    top: -5px;
+    background: #ffd765;
+    box-shadow: 0 0 0 2px #143e72;
+    width: 12px;
+    height: 15px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+  }
+  .map .pin.active b {
+    outline: 3px solid #113b77;
+    outline-offset: 2px;
+  }
+  .radar svg {
+    display: block;
+    width: min(100%, 340px);
+    height: auto;
+    margin: 12px auto;
+  }
+  .areaBrief {
+    margin: 10px 0;
+  }
+  .placeStepper {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .placeStepper {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 0 10px;
+    }
+    .placeStepper button,
+    .shortlist button {
+      min-height: 44px;
+    }
+    .shortlist summary {
+      min-height: 36px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .shortlist details[open],
+    .areaBrief[open],
+    .radar[open],
+    .limitHint {
+      animation: enterPanel 0.16s ease-out;
+    }
+    @keyframes enterPanel {
+      from {
+        opacity: 0.5;
+        translate: 0 3px;
+      }
+    }
+  }
+}
+@media screen {
+  html main[role="alert"],
+  html main.skeleton {
+    max-width: 760px;
+    margin: 24px auto;
+    padding: 20px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .shortlist button,
+  .placeStepper button,
+  .limitHint button {
+    min-height: 44px;
+  }
+  .shortlist button:disabled,
+  .placeStepper button:disabled {
+    cursor: default;
+    color: var(--muted);
+    border-style: dashed;
+  }
+  .shortlist :focus-visible,
+  .radar :focus-visible,
+  .tripTable :focus-visible,
+  .placeStepper :focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .shortlist details > div button:first-child {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .shortlist details[open] {
+    min-width: 0;
+  }
+  .shortlist button:disabled:hover,
+  .placeStepper button:disabled:hover {
+    background: var(--surface);
+    color: var(--muted);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shortlist *,
+    .tripTable *,
+    .placeStepper * {
+      transition: none;
+    }
+  }
+}

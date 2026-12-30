@@ -22,6 +22,7 @@ export default function MapPanel({
   data,
   points,
   selected,
+  favorites,
   places,
   onSelect,
   onPin,
@@ -29,6 +30,7 @@ export default function MapPanel({
 }: {
   data: Data;
   points: Place[];
+  favorites: Place[];
   selected: Place;
   places: Place[];
   onSelect: (p: Place) => void;
@@ -217,6 +219,7 @@ export default function MapPanel({
       interactive: false,
     }).addTo(group);
     places.forEach((p, i) => {
+      const saved = favorites.some((f) => f.id === p.id);
       const marker = L.marker(coords(p.ll), {
         title: p.name,
         icon: L.divIcon({
@@ -226,7 +229,10 @@ export default function MapPanel({
             '">' +
             String.fromCharCode(65 + i) +
             "</b>",
-          className: "pin " + (selected.id === p.id ? "active" : ""),
+          className:
+            "pin " +
+            (saved ? "savedPin " : "") +
+            (selected.id === p.id ? "active" : ""),
           iconSize: [34, 42],
           iconAnchor: [17, 40],
         }),
@@ -236,7 +242,7 @@ export default function MapPanel({
       const icon = marker.getElement()!;
       icon.setAttribute(
         "aria-label",
-        String.fromCharCode(65 + i) + " " + p.name,
+        String.fromCharCode(65 + i) + " " + p.name + (saved ? " 已收藏" : ""),
       );
       icon.setAttribute("aria-pressed", String(selected.id === p.id));
       icon.addEventListener("keydown", (event) => {
@@ -250,7 +256,7 @@ export default function MapPanel({
     return () => {
       group.remove();
     };
-  }, [selected, places, radius]);
+  }, [selected, places, radius, favorites]);
   useEffect(() => {
     map.current!.panTo(coords(selected.ll), { animate: false });
   }, [selected]);

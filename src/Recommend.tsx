@@ -998,6 +998,15 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
                   >
                     <span>
                       {i + 1}　{r.p.name}
+                      {i > 0 &&
+                        visible[0].score !== null &&
+                        r.score !== null &&
+                        visible[0].score >= r.score && (
+                          <small>
+                            與本組首筆差{" "}
+                            {(visible[0].score - r.score).toFixed(1)} 分
+                          </small>
+                        )}
                     </span>
                     <strong>
                       {r.score?.toFixed(1) ??

@@ -197,7 +197,11 @@ export function timeMargin(route: Result | string, limitMinutes: number) {
     : limitMinutes * 60 - route.seconds;
 }
 
-export function rankPair(matrix: (Result | string)[][], goals: [Goal, Goal]) {
+export function rankPair(
+  matrix: (Result | string)[][],
+  goals: [Goal, Goal],
+  fair = false,
+) {
   return matrix
     .flatMap((row, i) => {
       const [a, b] = row;
@@ -215,10 +219,62 @@ export function rankPair(matrix: (Result | string)[][], goals: [Goal, Goal]) {
       return [
         {
           i,
+          gap: Math.abs(a.seconds - b.seconds),
           slowest: Math.max(a.seconds, b.seconds),
           total: a.seconds + b.seconds,
         },
       ];
     })
-    .sort((a, b) => a.slowest - b.slowest || a.total - b.total);
+    .sort(
+      (a, b) =>
+        (fair ? a.gap - b.gap : 0) ||
+        a.slowest - b.slowest ||
+        a.total - b.total,
+    );
+}
+
+export function suggestLimits(
+  matrix: (Result | string)[][],
+  goals: [Goal, Goal],
+) {
+  return matrix
+    .flatMap(([a, b], i) => {
+      if (
+        !a ||
+        !b ||
+        typeof a === "string" ||
+        typeof b === "string" ||
+        a.estimated ||
+        b.estimated
+      )
+        return [];
+      const limits = [a, b].map((r, j) =>
+        Math.max(goals[j].limit, Math.ceil(r.seconds / 60)),
+      );
+      const extra = limits[0] + limits[1] - goals[0].limit - goals[1].limit;
+      return limits.some((v) => v > 360)
+        ? []
+        : [{ i, limits, extra, slowest: Math.max(a.seconds, b.seconds) }];
+    })
+    .sort((a, b) => a.extra - b.extra || a.slowest - b.slowest)[0];
+}
+export function monthlyTrip(
+  routes: (Result | string)[],
+  days: number,
+  fares: string[],
+) {
+  if (
+    routes.length !== 2 ||
+    routes.some((r) => typeof r === "string" || r.estimated)
+  )
+    return null;
+  const seconds =
+    routes.reduce((n, r) => n + (typeof r === "string" ? 0 : r.seconds), 0) *
+    days *
+    2;
+  const amount =
+    fares.length === 2 && fares.every((x) => /^\d{1,5}$/.test(x))
+      ? (Number(fares[0]) + Number(fares[1])) * days * 2
+      : null;
+  return { seconds, amount };
 }

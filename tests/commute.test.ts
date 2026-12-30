@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildWalk } from "../src/walk.ts";
-import { planner, assess, type Result, type Goal } from "../src/commuting.ts";
+import {
+  planner,
+  assess,
+  rankPair,
+  suggestLimits,
+  monthlyTrip,
+  type Result,
+  type Goal,
+} from "../src/commuting.ts";
 import { transitStops as stops } from "../src/transit.ts";
 function sample(seconds: number, estimated = false): Result {
   return {
@@ -94,4 +102,45 @@ test("grid and route agree for four thresholds and modes", async () => {
   assert(typeof run !== "string" && run.seconds === 2047);
   const bus = make(stops[10], 0, "bus").route(stops[12]);
   assert(typeof bus !== "string" && bus.estimated);
+});
+
+test("suggestions round up, retain existing limits and skip unreliable routes", () => {
+  const limits: [Goal, Goal] = [required, { ...required, limit: 30 }];
+  const m = [
+    [sample(2701), sample(1100)],
+    [sample(2761), sample(1300)],
+    [sample(1, true), sample(1)],
+    ["missing", sample(5)],
+  ];
+  assert.deepEqual(suggestLimits(m, limits)?.limits, [46, 30]);
+  assert.equal(
+    suggestLimits([[sample(360 * 60 + 1), sample(60)]], limits),
+    undefined,
+  );
+  assert.equal(limits[0].limit, 45);
+});
+test("fairness changes order without admitting over-limit candidates", () => {
+  const m = [
+    [sample(60), sample(900)],
+    [sample(1200), sample(1200)],
+    [sample(3000), sample(3000)],
+  ];
+  assert.deepEqual(
+    rankPair(m, [required, required]).map((x) => x.i),
+    [0, 1],
+  );
+  assert.deepEqual(
+    rankPair(m, [required, required], true).map((x) => x.i),
+    [1, 0],
+  );
+});
+test("zero cost is distinct from an empty or invalid fare", () => {
+  const m = [sample(600), sample(300)];
+  assert.deepEqual(monthlyTrip(m, 20, ["0", "0"]), {
+    seconds: 36000,
+    amount: 0,
+  });
+  for (const s of ["", "-3", "1.2"])
+    assert.equal(monthlyTrip(m, 20, [s, "0"])?.amount, null);
+  assert.equal(monthlyTrip(["missing", sample(2)], 20, ["1", "2"]), null);
 });

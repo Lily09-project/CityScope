@@ -1,3 +1,4 @@
+import { Shortlist, useShortlist, Radar, Strengths } from "./Shortlist.tsx";
 import { ScoreLab } from "./ScoreLab.tsx";
 import { PublicPrint, savePng } from "./ScoreReport.tsx";
 import { Areas } from "./Areas.tsx";
@@ -257,7 +258,7 @@ function Header({
 function Skeleton() {
   return (
     <main className="skeleton">
-      <p role="status">正在載入…</p>
+      <p role="status">正在載入地點與生活圈資料…</p>
       <i />
       <i />
       <i />
@@ -321,7 +322,8 @@ function Root() {
           {page !== 7 &&
             (failed ? (
               <main role="alert">
-                <p>無法載入臺北市資料。</p>
+                <h1>無法載入臺北市資料。</h1>
+                <p>請確認網路連線後重試。已存在本機的收藏會保留。</p>
                 <button
                   onClick={() => {
                     setFailed(false);
@@ -370,6 +372,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
     dormant,
     overdue,
   } = world;
+  const savedHomes = useShortlist(index);
   const start = shared ? shared.points : examples;
   const [review, setReview] = useState(
     Boolean(
@@ -482,6 +485,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
     try {
       if (op === "clear") {
         localStorage.removeItem(key);
+        savedHomes.save([]);
         location.replace(location.pathname + "#/");
         location.reload();
         return;
@@ -1042,6 +1046,23 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                   ? "展開詳細資訊"
                   : "收合生活圈"}
             </button>
+            <div className="placeStepper">
+              <button
+                disabled={active === 0}
+                onClick={() => setActive(active - 1)}
+              >
+                上一處
+              </button>
+              <b>
+                {active + 1} / {list.length}
+              </b>
+              <button
+                disabled={active === list.length - 1}
+                onClick={() => setActive(active + 1)}
+              >
+                下一處
+              </button>
+            </div>
             <div className="heading">
               <h1>探索生活圈</h1>
               {!data.extension && (
@@ -1052,10 +1073,29 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 </small>
               )}
               {!!data.retained?.length && <small>{retainedText(data)}</small>}
-              <p>搜尋地標或點選地圖，最多比較 4 個位置。</p>
+              <p>
+                搜尋地標或點選地圖，最多比較 4
+                個位置。收藏公開地標後可從住所收藏快速比較。
+              </p>
             </div>
             {picker}
             {switcher}
+            <Shortlist
+              current={d.p}
+              store={savedHomes}
+              select={select}
+              compare={(items) => {
+                setList(items.map(inspect));
+                setActive(0);
+                setMoney({});
+                setMode("僅比較周邊");
+                setStrict(false);
+                setLimit(0);
+                setPersonal(false);
+                setMessage("已載入住所收藏");
+                go(1);
+              }}
+            />
             <button
               className="fold"
               aria-controls="place-details"
@@ -1073,6 +1113,24 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 {d.area}　/　{d.p.kind === "pin" ? "自訂落點" : "公共地標"}
               </small>
               <h2>{d.p.name}</h2>
+              <details className="areaBrief">
+                <summary>{d.area}生活摘要</summary>
+                <small>
+                  發布批次 {housing.periods.join("、")}
+                  。區內住宅行情與目前落點周邊分開計算。房價為發布批次中的區域中位數，單位為萬元／坪。
+                </small>
+                <p>
+                  {housing.byArea[d.area!]
+                    ?.filter((x) => x[3])
+                    .map((x) => x[0] + " " + x[3])
+                    .join(" · ") || "房價樣本不足"}
+                </p>
+                <p>
+                  {raw(d)
+                    .map((v, i) => labels[i + 1] + " " + v)
+                    .join(" · ")}
+                </p>
+              </details>
               {d.isNew && (
                 <p>
                   新北快照 {stamp(data.extension!.checked).slice(0, 10)} ·
@@ -1190,6 +1248,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
               radius={radius}
               data={data}
               points={points}
+              favorites={savedHomes.pins}
               selected={d.p}
               places={places}
               onSelect={select}
@@ -1389,6 +1448,12 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                             }}
                           />
                         </div>
+                        {ranked && j >= 0 && (
+                          <Strengths
+                            values={scores[i]}
+                            weights={comparison.normalized}
+                          />
+                        )}
                         {comparison.valid &&
                           j >= 0 &&
                           bounds[j][1] > bounds[j][0] && (
@@ -1400,6 +1465,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                       </div>
                     );
                   })}
+                  <Radar list={list} colors={palette} />
                   {ranked && overlap && (
                     <p>部分分數範圍重疊，格網邊界的餐飲估計可能改變排名。</p>
                   )}

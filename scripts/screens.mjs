@@ -5,6 +5,7 @@ export const screens = [
   "areas",
   "data",
   "commute",
+  "commute+pair",
   "living",
   "recommend",
   "trends",
@@ -20,7 +21,12 @@ export async function show(page, url, screen) {
   await page.goto(url + "#/" + path);
   await page.waitForSelector("#theme");
   await page.waitForLoadState("networkidle");
-  if (state === "empty") {
+  if (state === "pair") {
+    await page.getByRole("button", { name: "雙人通勤選址" }).click();
+    await page.getByLabel("第一人上限分鐘").fill("1");
+    await page.getByLabel("第二人上限分鐘").fill("1");
+    await page.locator(".limitHint").waitFor();
+  } else if (state === "empty") {
     // A kind of home that is hardly ever sold in this district.
     await page.getByLabel("交易類別").selectOption("買賣");
     await page.getByLabel("住宅類型").selectOption("透天厝");
