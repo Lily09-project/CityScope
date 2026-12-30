@@ -211,9 +211,19 @@
   grid-column: 1 / -1;
 }
 .commuteCandidate button {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  word-break: keep-all;
+  text-wrap: balance;
   min-width: 0;
   text-align: start;
   overflow-wrap: anywhere;
+}
+.tripMargin {
+  display: block;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 .commuteCandidate [aria-pressed="true"] {
   outline: 2px solid currentColor;

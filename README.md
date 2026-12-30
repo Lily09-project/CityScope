@@ -6,7 +6,7 @@
 
 **[開啟生活圈地圖](https://lily09-project.github.io/CityScope/)**　·　[比較地點](https://lily09-project.github.io/CityScope/#/compare)　·　[3 分鐘 Demo 路線](#3-分鐘-demo-路線)　·　[來源與方法](docs/METHODS.md)
 
-> **v1.10.3**　深藍導覽列標示目前頁面，城市天際線串起地圖和各分析頁。生活圈統計、地點比較、通勤與選址表單採用一致的分區與選取提示。[完整更新](CHANGELOG.md) · [發布檢查與外部待驗](docs/RELEASE_CHECKLIST.md)
+> **v1.10.4**　雙人通勤卡會分別列出兩人距離單程上限還有多久、是否剛好達上限，或超出多久。班距估算和缺少路線的結果不顯示時間餘額。[完整更新](CHANGELOG.md) · [發布檢查與外部待驗](docs/RELEASE_CHECKLIST.md)
 >
 > [驗收範圍](docs/ACCEPTANCE.md) · [效能](docs/PERFORMANCE.md) · [後續清單](PLAN.md)
 

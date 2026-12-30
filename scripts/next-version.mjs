@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
-import { rankPair } from "../src/commuting.ts";
+import { rankPair, timeMargin } from "../src/commuting.ts";
 
 const read = (name) =>
   JSON.parse(readFileSync("public/" + name + ".json", "utf8"));
@@ -17,6 +17,11 @@ for (const [name, areas, kinds] of [
   for (const kind of kinds) assert(rows.some((r) => r[0] === kind));
 }
 const route = (seconds, estimated = false) => ({ seconds, estimated });
+assert.equal(timeMargin(route(599), 10), 1);
+assert.equal(timeMargin(route(600), 10), 0);
+assert.equal(timeMargin(route(601), 10), -1);
+assert.equal(timeMargin(route(599, true), 10), null);
+assert.equal(timeMargin("缺路網", 10), null);
 assert.deepEqual(
   rankPair(
     [
@@ -96,6 +101,13 @@ try {
     const filtered = page.getByRole("checkbox", {
       name: "只看兩人都符合的住所",
     });
+    const margins = result.locator(".tripMargin");
+    assert.match((await margins.allTextContents()).join(" "), /還有/);
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     await filtered.check();
     assert.equal(
       await result.locator(".commuteCandidate").count(),
@@ -109,8 +121,10 @@ try {
     await filtered.uncheck();
     assert.equal(await result.locator(".commuteCandidate").count(), 2);
     assert.match(await result.innerText(), /超時/);
+    assert.match((await margins.allTextContents()).join(" "), /超出/);
     await toggle.click();
     await result.getByRole("heading", { name: "每週通勤比較" }).waitFor();
+    assert.equal(await margins.count(), 0);
     await page.goto(base + "#/recommend");
     await page.getByText("理想住所配對", { exact: true }).click();
     await page.getByLabel("最看重什麼？").selectOption("公園");
