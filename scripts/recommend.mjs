@@ -169,8 +169,18 @@ try {
   await click("復原上次方案");
   assert.deepEqual((await list.allTextContents()).slice(0, 5), first);
   await p.getByLabel("掃描範圍").selectOption("1000");
+  // Cancel on the first busy render, before a fast runner finishes the scan
+  // during Playwright's round trip for a second click.
+  await p.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const cancel = document.querySelector(".recGo");
+      if (cancel?.textContent.trim() !== "取消計算") return;
+      observer.disconnect();
+      cancel.click();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await click("確認選址");
-  await click("取消計算");
   await wait("已取消");
   assert.equal(await grid.count(), 100);
   await p.getByLabel("掃描範圍").selectOption("0");
