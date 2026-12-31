@@ -73,7 +73,9 @@
     display: flex;
     position: sticky;
     bottom: 0;
-    z-index: 850;
+    z-index: 1004;
+    height: auto;
+    min-height: 56px;
     gap: 4px;
     padding: 6px 5px calc(6px + env(safe-area-inset-bottom));
     background: #123c44;
@@ -96,6 +98,16 @@
   }
   .explore aside {
     scroll-padding-bottom: 76px;
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+  .explore.split.sheet-half aside {
+    height: max(
+      230px,
+      calc(var(--panel-height) - 210px - env(safe-area-inset-bottom))
+    );
+  }
+  .explore.split.sheet-mini .mapwrap {
+    height: max(290px, calc(100dvh - 270px - env(safe-area-inset-bottom)));
   }
   .explore .boxSearch button#ruler {
     padding-inline: 7px;

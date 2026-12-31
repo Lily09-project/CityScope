@@ -37,7 +37,9 @@ try {
       );
       if (issues.length) errors.push([name, ...issues]);
       if (process.env.CAPTURE === "1" && width === 1280) {
-        await el(selector).first().evaluate(node=>node.scrollIntoView({block:"center"}));
+        await el(selector)
+          .first()
+          .evaluate((node) => node.scrollIntoView({ block: "center" }));
         await el(selector)
           .first()
           .screenshot({ path: "docs/screenshots/" + name + ".png" });
@@ -45,6 +47,23 @@ try {
     }
     await page.route(/tile\.openstreetmap\.org/, (r) => r.abort());
     await page.goto(url);
+    if (width < 760) {
+      await el(".thumbNav").waitFor();
+      const reachable = await el(".thumbNav button").evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            box.height >= 44 &&
+            box.bottom <= innerHeight &&
+            document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            ) === button
+          );
+        }),
+      );
+      assert.deepEqual(reachable, [true, true, true, true]);
+    }
 
     await click("#ruler");
     const map = await el(".map").boundingBox();
