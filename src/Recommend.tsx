@@ -813,6 +813,7 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           <small>新北部分資料缺漏。若只看單車，可手動把其餘權重設為 0。</small>
           {busy ? (
             <button
+              key="cancel"
               className="recGo"
               onClick={() => {
                 cancel();
@@ -822,7 +823,7 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
               取消計算
             </button>
           ) : (
-            <button className="recGo" onClick={() => run()}>
+            <button key="start" className="recGo" onClick={() => run()}>
               確認選址
             </button>
           )}
