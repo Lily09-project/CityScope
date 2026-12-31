@@ -39,6 +39,185 @@ export function blank(): Home {
     photos: [],
   };
 }
+export function movingPlan(a: Home, b: Home, days: string, cost: string) {
+  const count = numberOf(days),
+    fee = numberOf(cost);
+  const saving = +a.rent + +a.fare - +b.rent - +b.fare;
+  return {
+    saving,
+    fee,
+    trips:
+      count === null || count > 31
+        ? null
+        : [+a.minutes * 2 * count, +b.minutes * 2 * count],
+    months:
+      fee === null
+        ? null
+        : fee === 0
+          ? 0
+          : saving > 0
+            ? Math.ceil(fee / saving)
+            : null,
+  };
+}
+export function stayPlan(a: Home, b: Home, months: number, fee: number | null) {
+  if (fee === null || !Number.isInteger(months) || months < 1 || months > 60)
+    return null;
+  const leftRate = +a.rent + +a.fare,
+    rightRate = +b.rent + +b.fare;
+  const saving = leftRate - rightRate;
+  const left = months * leftRate,
+    right = months * rightRate + fee;
+  return {
+    left,
+    right,
+    fee,
+    net: left - right,
+    firstCheaper: saving > 0 ? Math.floor(fee / saving) + 1 : null,
+  };
+}
+// Each limit holds the other input fixed. Negative limits are infeasible.
+export function stayDetails(
+  a: Home,
+  b: Home,
+  months: number,
+  fee: number | null,
+) {
+  const stay = stayPlan(a, b, months, fee);
+  if (!stay) return null;
+  const rentLimit =
+    Math.floor((stay.left - stay.fee) / months) - Number(b.fare);
+  const feeLimit = stay.net + stay.fee;
+  const leftRate = stay.left / months,
+    rightRate = (stay.right - stay.fee) / months;
+  const lines = Array.from({ length: months + 1 }, (_, i) => {
+    const left = i * leftRate,
+      right = stay.fee + i * rightRate;
+    return [i, left, right, left - right].join(",");
+  });
+  return {
+    rentLimit,
+    feeLimit,
+    csv:
+      "\uFEFF" +
+      ["月份,左側累計元,右側累計含搬家費元,右側節省元", ...lines].join("\r\n"),
+  };
+}
+export function rentOffer(
+  a: Home,
+  b: Home,
+  months: number,
+  fee: number | null,
+  input: string,
+) {
+  const rent = numberOf(input);
+  if (!rent) return null;
+  const result = stayPlan(a, { ...b, rent: input }, months, fee);
+  if (!result) return null;
+  return {
+    rent,
+    total: result.right,
+    net: result.net,
+    discount: (Number(b.rent) - rent) * months,
+  };
+}
+export function savingsGoal(
+  a: Home,
+  b: Home,
+  months: number,
+  fee: number | null,
+  input: string,
+) {
+  const goal = numberOf(input);
+  const stay = stayPlan(a, b, months, fee);
+  if (goal === null || !stay) return null;
+  const limit =
+    Math.floor((stay.left - stay.fee - goal) / months) - Number(b.fare);
+  return { goal, limit, cut: Math.max(0, Number(b.rent) - limit) };
+}
+export function leaseOptions(
+  a: Home,
+  b: Home,
+  fee: number | null,
+  offer: string,
+  target: string,
+) {
+  const rent = numberOf(offer || b.rent);
+  if (fee === null || !rent) return null;
+  const goal = numberOf(target);
+  const right = offer ? { ...b, rent: offer } : b;
+  const net = (months: number) => stayPlan(a, right, months, fee)!.net;
+  let first: number | null = null;
+  if (goal !== null) {
+    for (let i = 1; i <= 60; i++) {
+      if (net(i) >= goal) {
+        first = i;
+        break;
+      }
+    }
+  }
+  return {
+    rent,
+    goal,
+    first,
+    basis: offer ? "議價月租" : "原月租",
+    fee,
+    terms: [6, 12, 24, 36].map((months) => {
+      const saving = net(months);
+      return {
+        months,
+        net: saving,
+        margin: goal === null ? null : saving - goal,
+      };
+    }),
+  };
+}
+export function leaseCsv(plan: NonNullable<ReturnType<typeof leaseOptions>>) {
+  return (
+    "\uFEFF" +
+    [
+      "租期月數,租金依據,右側月租元,搬家費元,右側節省元,目標元,超出目標元（負數表示不足）,60個月內首次達標月份",
+      ...plan.terms.map((t) =>
+        [
+          t.months,
+          plan.basis,
+          plan.rent,
+          plan.fee,
+          t.net,
+          plan.goal,
+          t.margin,
+          plan.first,
+        ].join(","),
+      ),
+    ].join("\r\n")
+  );
+}
+export function compareHomes(a: Home, b: Home) {
+  const x = evaluate(a, "", ""),
+    y = evaluate(b, "", "");
+  const rows: [string, number, number][] = [
+    ["月租（元）", +a.rent, +b.rent],
+    ["月交通費（元）", +a.fare, +b.fare],
+    ["月支出（元）", x.annual / 12, y.annual / 12],
+    ["年支出（元）", x.annual, y.annual],
+    ["單趟（分）", +a.minutes, +b.minutes],
+    ["室內坪數", +a.size, +b.size],
+    ["每坪（元）", x.per, y.per],
+    ["品質（分）", +a.quality, +b.quality],
+    [
+      "待查（項）",
+      checks.length - a.done.length,
+      checks.length - b.done.length,
+    ],
+    ["總分", x.score, y.score],
+  ];
+  return rows.map(([label, left, right]) => ({
+    label,
+    left,
+    right,
+    delta: Math.round((right - left) * 100) / 100,
+  }));
+}
 export function validateHome(h: Home) {
   const issues: string[] = [];
   if (!h.name.trim()) issues.push("請填物件名稱");
