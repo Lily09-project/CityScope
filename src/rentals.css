@@ -1,0 +1,103 @@
+.rentals {
+  border: 1px solid #71898075;
+  scroll-margin-top: 110px;
+  border-radius: 16px;
+  margin-block: 12px;
+  padding: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rentals summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+.rentals fieldset {
+  border: 0;
+  padding: 0;
+  margin: 12px 0;
+  min-width: 0;
+}
+.rentals :is(input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.rentals label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.rentals label:has(input[type="checkbox"]) {
+  justify-content: flex-start;
+}
+.rentals img {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 10px;
+  display: block;
+  margin: 8px auto;
+}
+.rentalReport article {
+  margin-block: 12px;
+  padding: 14px;
+  background: rgba(74, 157, 144, 0.09);
+  border: 1px solid #71928170;
+  border-radius: 14px;
+  break-inside: avoid;
+}
+.rentalReport article:first-of-type {
+  border-top: 4px solid #239484;
+}
+.rentalReport article h3 {
+  margin: 0;
+}
+.rentalReport article p {
+  margin: 8px 0;
+}
+.rentals button {
+  margin: 3px;
+  min-height: 42px;
+}
+.thumbNav {
+  display: none;
+}
+#walkResult {
+  max-width: 170px;
+  white-space: normal;
+}
+@media screen and (max-width: 760px) {
+  .explore .thumbNav {
+    display: flex;
+    position: sticky;
+    bottom: 0;
+    z-index: 850;
+    gap: 4px;
+    padding: 6px 5px calc(6px + env(safe-area-inset-bottom));
+    background: #123c44;
+    border-radius: 16px 16px 0 0;
+    grid-column: 1/-1;
+    order: 10;
+  }
+  .thumbNav button {
+    flex: 1;
+    min-width: 0;
+    color: white;
+    background: #123c44;
+    border: 0;
+    min-height: 44px;
+    font-size: 14px;
+    padding: 4px;
+  }
+  .thumbNav button:focus-visible {
+    outline: 3px solid #ffd489;
+  }
+  .explore aside {
+    scroll-padding-bottom: 76px;
+  }
+  .explore .boxSearch button#ruler {
+    padding-inline: 7px;
+  }
+}

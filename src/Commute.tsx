@@ -1,4 +1,5 @@
 import { moving } from "./budget.ts";
+import { costs, familyRank, seconds, updateNote } from "./plans.ts";
 import { Corridor } from "./Corridor.tsx";
 import { Costs } from "./Costs.tsx";
 import { useEffect, useState, useMemo } from "react";
@@ -73,7 +74,13 @@ function init(g: Walk) {
       !!link && (!ok || !!link.missing.length || !!link.over || link.reset),
   };
 }
-export default function Commute({ places }: { places: Place[] }) {
+export default function Commute({
+  places,
+  pins,
+}: {
+  places: Place[];
+  pins: Place[];
+}) {
   const [hash, updateHash] = useState(location.hash);
   useEffect(() => {
     const sync = () => updateHash(location.hash);
@@ -106,12 +113,20 @@ export default function Commute({ places }: { places: Place[] }) {
       </div>
     );
   return data ? (
-    <Study key={hash} g={data} places={places} />
+    <Study key={hash} g={data} places={places} pins={pins} />
   ) : (
     <p role="status">正在核對路網與班表版本…</p>
   );
 }
-function Study({ g, places }: { g: Walk; places: Place[] }) {
+function Study({
+  g,
+  places,
+  pins,
+}: {
+  g: Walk;
+  places: Place[];
+  pins: Place[];
+}) {
   const [first] = useState(() => init(g));
   const [stale, review] = useState(first.stale);
   const [origins, setOrigins] = useState<Point[]>(first.origins);
@@ -119,6 +134,12 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
   const [dual, setDual] = useState(false);
   const [fair, sortFair] = useState(false);
   const [days, setDays] = useState<[number, number]>([20, 20]);
+  const [school, setSchool] = useState(goal(2));
+  const [family, setFamily] = useState(false);
+  const [back, setBack] = useState([-1, -1]);
+  const [fixed, setFixed] = useState("0"),
+    [savings, setSavings] = useState("0");
+  const [notice, setNotice] = useState("");
   const [income, setIncome] = useState("");
   const [expenses, setExpenses] = useState<Record<string, string[]>>({});
   const [showTimes, toggleTimes] = useState(false);
@@ -165,6 +186,31 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     () => (dual ? rankPair(matrix, pair, fair) : []),
     [dual, matrix, pair, fair],
   );
+  const returns = useMemo(
+    () =>
+      dual
+        ? origins.map((home) =>
+            pair.map((goal, j) =>
+              back[j] < 0 ? null : make(goal.point, back[j], mode).route(home),
+            ),
+          )
+        : [],
+    [dual, origins, pair, mode, make, back],
+  );
+  const schoolTrips = useMemo(
+    () =>
+      dual && family
+        ? origins.map((o) => make(o, school.time, mode).route(school.point))
+        : [],
+    [dual, family, origins, make, school],
+  );
+  const familyRows =
+    family && dual
+      ? familyRank(
+          matrix.map((r, i) => [...r, schoolTrips[i]]),
+          [...pair, school].map((g) => g.limit),
+        )
+      : [];
   const suggestion =
     dual && !pairRanking.length ? suggestLimits(matrix, pair) : undefined;
   const filtering = dual && qualifiedOnly;
@@ -212,12 +258,13 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
     [make, origin, d.time, mode],
   );
   const grid = useMemo(() => current.grid(), [current]);
+  const [band,setBand]=useState(0)
   const cells = useMemo(
     () =>
       grid
-        .filter((c) => c.seconds <= limit * 60)
+        .filter((c) => c.seconds <= limit * 60 && (!band || (c.seconds <= band*60 && (band===15 || c.seconds>(band-15)*60))))
         .sort((a, b) => a.seconds - b.seconds),
-    [grid, limit],
+    [grid, limit, band],
   );
   const longest = dual
     ? Math.max(
@@ -379,6 +426,16 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
         <p>
           選擇候選住所與兩人的工作地點，可各自設定出發時窗和單程上限。下方可切換公平排序或試算月費。沒有符合的住所時，可先查看建議再決定是否套用。
         </p>
+      )}
+      {dual && pins.length > 0 && (
+        <button
+          onClick={() => {
+            reset();
+            setOrigins(pins);
+          }}
+        >
+          載入收藏住所（{pins.length}）
+        </button>
       )}
       <div className="tripBar">
         <select
@@ -601,6 +658,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                 aria-pressed={limit === t}
                 onClick={() => {
                   cut(t);
+                  setBand(0);
                   cell(null);
                 }}
               >
@@ -616,6 +674,7 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
               。下方色格僅為當前起點可達範圍。
             </p>
           )}
+          <label>時間圖層<select value={band} onChange={e=>setBand(+e.target.value)}><option value={0}>上限內全部</option>{cuts.filter(t=>t<=limit).map(t=><option key={t} value={t}>{t===15?"15 分以內":(t-15)+" 分以上至 "+t+" 分（不含下界）"}</option>)}</select></label>
           <JourneyMap
             graph={g}
             origin={origin}
@@ -735,13 +794,119 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
               />
               優先縮小兩人時間差
             </label>
+            <details
+              className="familyPlan"
+              onToggle={(e) => setFamily(e.currentTarget.open)}
+            >
+              <summary>三人家庭選址 · 加入就學地點</summary>
+              <p>
+                沿用兩位工作者的去程設定。這裡獨立排名，先比較最長一程，再比較三人總時間。
+              </p>
+              <div className="tripBar">
+                {chooser("就學地點", school.point, (p) =>
+                  setSchool({ ...school, point: p }),
+                )}
+                <label>
+                  上學出發
+                  <select
+                    value={school.time}
+                    onChange={(e) =>
+                      setSchool({ ...school, time: +e.target.value })
+                    }
+                  >
+                    {times.map((s, i) => (
+                      <option key={s} value={i}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  上學上限分鐘
+                  <input
+                    type="number"
+                    min="1"
+                    max="360"
+                    value={school.limit}
+                    onChange={(e) =>
+                      setSchool({
+                        ...school,
+                        limit: Math.max(
+                          1,
+                          Math.min(360, Math.round(+e.target.value)),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <ol>
+                {familyRows.map((r) => (
+                  <li key={r.i}>
+                    {letters[r.i]} · {origins[r.i].name} ｜ 最長{" "}
+                    {duration(r.longest)} · 合計 {duration(r.total)}
+                  </li>
+                ))}
+              </ol>
+              {!familyRows.length && <p>沒有三人都符合的住所</p>}
+              {schoolTrips.map((trip, i) => (
+                <p key={i}>
+                  {letters[i]} · 上學{" "}
+                  {typeof trip === "string"
+                    ? trip
+                    : trip.estimated
+                      ? "班距估算，待確認"
+                      : duration(trip.seconds)}{" "}
+                  ·{" "}
+                  {familyRows.some((r) => r.i === i)
+                    ? "三人符合"
+                    : "未符合或資料不足"}
+                </p>
+              ))}
+            </details>
             <details className="tripBudget">
               <summary>估算每月通勤時間與交通費</summary>
               <p>
                 兩人可各填 0～31
-                天，來回按去程兩倍估算。先填共用票價，再按住所調整。個別欄位留空會沿用共用票價，兩者都未填則不計金額。
+                天。回程預設沿用去程，指定時段後依反向路線重算。票價假設雙向相同。先填共用票價，再按住所調整。個別欄位留空會沿用共用票價，兩者都未填則不計金額。
               </p>
               <div className="tripBar">
+                {back.map((slot, i) => (
+                  <label key={"return" + i}>
+                    {labels[i]}回程時段
+                    <select
+                      value={slot}
+                      onChange={(e) =>
+                        setBack(
+                          back.map((v, j) => (i === j ? +e.target.value : v)),
+                        )
+                      }
+                    >
+                      <option value={-1}>沿用去程</option>
+                      {times.map((s, k) => (
+                        <option key={k} value={k}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                <label>
+                  其他每月固定支出
+                  <input
+                    inputMode="numeric"
+                    value={fixed}
+                    onChange={(e) => setFixed(e.target.value)}
+                  />
+                </label>
+                <label>
+                  每月儲蓄目標
+                  <input
+                    inputMode="numeric"
+                    value={savings}
+                    onChange={(e) => setSavings(e.target.value)}
+                  />
+                </label>
                 {days.map((n, i) => (
                   <label key={i}>
                     {labels[i]}每月通勤天數
@@ -789,6 +954,18 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                   </label>
                 ))}
               </div>
+              <p>
+                可用月租＝收入減固定支出、儲蓄及交通。首年支出含 12
+                個月租金與交通、仲介及搬運，排除可退押金。金額請填 0～1,000
+                萬元。
+              </p>
+              <p className="reportRanks">
+                去程排名 ｜{" "}
+                {pairRanking.map((r) => letters[r.i]).join(" → ") ||
+                  "無符合住所"}{" "}
+                · {fair ? "優先時間差" : "優先最長一程"}
+              </p>
+              <small>{notice}</small>
               {visibleRows.map((r) => {
                 const keys = pair.map((g, i) =>
                   JSON.stringify([
@@ -799,13 +976,34 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                     g.time,
                   ]),
                 );
-                const sum = monthlyTrip(
+                const outgoing = monthlyTrip(
                   r.routes,
                   days,
                   fares.map((v, i) => overrides[keys[i]] || v),
                 );
+                const trips = returns[r.i];
+                const round = trips.map((trip, i) => {
+                  const out = seconds(r.routes[i]),
+                    ret = seconds(trip ?? r.routes[i]);
+                  return days[i] === 0
+                    ? 0
+                    : out === null || ret === null
+                      ? null
+                      : (out + ret) * days[i];
+                });
+                const hoursTotal = round.includes(null)
+                  ? null
+                  : round.reduce<number>((n, v) => n + (v ?? 0), 0) / 3600;
+                const sum = hoursTotal === null ? null : outgoing;
                 const home = key(origins[r.i]);
                 const fields = expenses[home] ?? ["", "", "", ""];
+                const plan = costs(
+                  income,
+                  fixed,
+                  savings,
+                  fields,
+                  sum?.amount ?? null,
+                );
                 const bill = moving(fields[0], income, fields.slice(1));
                 const cash = (n: number | null) =>
                   n === null ? "待補資料" : n.toLocaleString("zh-TW") + " 元";
@@ -870,6 +1068,29 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                         )}
                       </div>
                     </details>
+                    {pins.some((p) => p.id === origins[r.i].id) &&
+                      !origins[r.i].private && (
+                        <button
+                          onClick={() =>
+                            setNotice(
+                              updateNote(origins[r.i].id, {
+                                summary:
+                                  new Date().toLocaleDateString("zh-TW") +
+                                  " ｜ " +
+                                  (hoursTotal === null
+                                    ? "時間待確認"
+                                    : hoursTotal.toFixed(1) + " 小時／月") +
+                                  " · 月租加交通 " +
+                                  cash(totalCash),
+                              })
+                                ? "已儲存本機試算摘要"
+                                : "無法儲存",
+                            )
+                          }
+                        >
+                          儲存月費與通勤至收藏
+                        </button>
+                      )}
                     <article className="homeReport">
                       <h3>
                         {letters[r.i]} · {origins[r.i].name} ｜{" "}
@@ -889,9 +1110,34 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                           ／ 上限 {pair[i].limit} 分
                         </p>
                       ))}
+                      {trips.map((trip, i) => (
+                        <div key={i} className="backLeg">
+                          {labels[i]}回程 ·{" "}
+                          {trip === null
+                            ? "沿用去程"
+                            : times[back[i]] +
+                              " ｜ " +
+                              (typeof trip === "string"
+                                ? trip
+                                : trip.estimated
+                                  ? "班距估算，待確認"
+                                  : duration(trip.seconds))}
+                          {trip !== null && (
+                            <details>
+                              <summary>回程路線 · {labels[i]}</summary>
+                              <Journey
+                                from={pair[i].point.name}
+                                to={origins[r.i].name}
+                                index={back[i]}
+                                result={trip}
+                              />
+                            </details>
+                          )}
+                        </div>
+                      ))}
                       <span>
                         {sum
-                          ? `每月合計 ${(sum.seconds / 3600).toFixed(1)} 小時 · ${sum.amount === null ? "請填兩人票價" : sum.amount.toLocaleString("zh-TW") + " 元"}`
+                          ? `每月合計 ${hoursTotal === null ? "時間待確認" : hoursTotal.toFixed(1) + " 小時"} · ${sum.amount === null ? "請填兩人票價" : sum.amount.toLocaleString("zh-TW") + " 元"}`
                           : "路線待確認，暫不估算"}
                       </span>
                       <p>
@@ -902,12 +1148,33 @@ function Study({ g, places }: { g: Walk; places: Place[] }) {
                         · 入住現金 {cash(bill.initial)} · 月租加交通{" "}
                         {cash(totalCash)}
                       </p>
+                      <p>
+                        可用月租{" "}
+                        {plan.cap !== null && plan.cap < 0
+                          ? "不足 " + cash(-plan.cap)
+                          : cash(plan.cap)}{" "}
+                        · 首年支出 {cash(plan.annual)}
+                      </p>
+                      {totalCash !== null && totalCash > 0 && (
+                        <div className="costStrip" aria-label="月租與交通占比">
+                          <span
+                            style={{
+                              width:
+                                (100 * Number(fields[0])) / totalCash + "%",
+                            }}
+                          />
+                        </div>
+                      )}
+                      <small>
+                        月租 {cash(bill.monthly)} · 交通{" "}
+                        {cash(sum?.amount ?? null)}
+                      </small>
                     </article>
                   </div>
                 );
               })}
               <p>
-                選址報告包含目前顯示的住所、目的地及試算金額。列印前請確認隱私，回程按去程估算。
+                選址報告包含目前顯示的住所、目的地及試算金額。列印前請確認隱私與回程時段。
               </p>
               <button
                 disabled={!visibleRows.length}

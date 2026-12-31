@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Place, Details } from "./model.ts";
 import { labels } from "./model.ts";
+import { notebookKey, notes } from "./plans.ts";
 import { Star } from "lucide-react";
 const storageKey = "cityscope-shortlist-v1";
 function readIds(): string[] {
@@ -38,8 +39,37 @@ export function useShortlist(index: { get(id: string): Place | undefined }) {
   );
   const without = (id: string) =>
     ids.filter((old) => index.get(old)?.id !== id);
-  const save = (next: string[]) => {
+  const save = (next: string[], confirmed = false) => {
     try {
+      const records = notes();
+      const removed = ids
+        .filter((id) => !next.includes(id))
+        .map((id) => index.get(id)?.id ?? id);
+      if (
+        !confirmed &&
+        ids.length === 1 &&
+        !next.length &&
+        removed.some(
+          (id) =>
+            Object.values(records[id] ?? {}).some(Boolean),
+        ) &&
+        !confirm("移除最後一個收藏也會清除看房筆記與摘要，繼續嗎？")
+      )
+        return;
+      if (
+        next.length &&
+        removed.some(
+          (id) =>
+            Object.values(records[id] ?? {}).some(Boolean),
+        ) &&
+        !confirm("移除這個收藏也會刪除看房筆記、進度與試算摘要，繼續嗎？")
+      )
+        return;
+      for (const old of ids)
+        if (!next.includes(old)) delete records[index.get(old)?.id ?? old];
+      if (!next.length) localStorage.removeItem(notebookKey);
+      else if (ids.some((old) => !next.includes(old)))
+        localStorage.setItem(notebookKey, JSON.stringify(records));
       if (next.length) localStorage.setItem(storageKey, JSON.stringify(next));
       else localStorage.removeItem(storageKey);
       setIds(next);
@@ -52,7 +82,12 @@ export function useShortlist(index: { get(id: string): Place | undefined }) {
       notify("無法儲存，請檢查瀏覽器設定。");
     }
   };
-  return { pins, ids, note, save, without };
+  const [revision,bump]=useState(0)
+  function replace(next:string[]){
+    localStorage.setItem(storageKey,JSON.stringify(next))
+    setIds(next);bump(v=>v+1);notify("已還原收藏")
+  }
+  return { pins, ids, note, save, without, replace, revision };
 }
 export function Shortlist({
   current,
@@ -110,7 +145,8 @@ export function Shortlist({
         {ids.length > 0 && (
           <button
             onClick={() => {
-              if (confirm("清空本機住所收藏？")) save([]);
+              if (confirm("清空本機住所收藏及對應的看房筆記、進度與試算摘要？"))
+                save([], true);
             }}
           >
             清空住所收藏

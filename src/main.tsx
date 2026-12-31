@@ -1,3 +1,6 @@
+import { Visits, Nearby } from "./Viewings.tsx";
+import { Backup } from "./Board.tsx";
+import { Rentals } from "./Rentals.tsx";
 import { Shortlist, useShortlist, Radar, Strengths } from "./Shortlist.tsx";
 import { ScoreLab } from "./ScoreLab.tsx";
 import { PublicPrint, savePng } from "./ScoreReport.tsx";
@@ -390,6 +393,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
   const [collapsed, collapse] = useState(false);
   const [view, setView] = useState("split");
   const [sheet, setSheet] = useState<"mini" | "half" | "full">("half");
+  const [panelHeight,resizePanel]=useState(58)
   const swipe = useRef<number | null>(null);
   const handle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -507,7 +511,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
     try {
       if (op === "clear") {
         localStorage.removeItem(key);
-        savedHomes.save([]);
+        savedHomes.save([],true);
         location.replace(location.pathname + "#/");
         location.reload();
         return;
@@ -973,7 +977,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
         </dialog>
       )}
       {page === 0 ? (
-        <div role="main" className={"explore " + view + " sheet-" + sheet}>
+        <div role="main" style={{"--panel-height":panelHeight+"dvh"} as React.CSSProperties} className={"explore " + view + " sheet-" + sheet}>
           <div className="viewbar" role="group" aria-label="探索版面">
             {(
               [
@@ -1068,6 +1072,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                   ? "展開詳細資訊"
                   : "收合生活圈"}
             </button>
+            <label className="panelSize">面板高度 {panelHeight}%<input type="range" min="38" max="70" value={panelHeight} onChange={e=>resizePanel(+e.target.value)}/></label>
             <div className="quickPlaces">
               {list.map((l, i) => (
                 <button
@@ -1114,6 +1119,12 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
             </div>
             {picker}
             {switcher}
+            <Nearby
+              key={list.map((l) => l.p.id).join("|")}
+              list={list}
+              points={points}
+              radius={radius}
+            />
             <Shortlist
               current={d.p}
               store={savedHomes}
@@ -1127,6 +1138,22 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                 setLimit(0);
                 setPersonal(false);
                 setMessage("已載入住所收藏");
+                go(1);
+              }}
+            />
+            <Rentals place={d.p} locate={ll=>{custom(ll);setView("split");document.getElementById("map-panel")?.scrollIntoView({block:"center"})}}/>
+            <Backup pins={savedHomes.pins} points={points} replace={savedHomes.replace}/>
+            <Visits key={savedHomes.revision} items={savedHomes.pins.map(inspect)}
+              pins={savedHomes.pins}
+              commute={() => go(4)}
+              compare={(items) => {
+                setList(items.map(inspect));
+                setMoney({});
+                setActive(0);
+                setMode("僅比較周邊");
+                setStrict(false);
+                setLimit(0);
+                setPersonal(false);
                 go(1);
               }}
             />
@@ -1299,6 +1326,12 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
               onPin={custom}
             />
           </Deferred>
+          <nav className="thumbNav" aria-label="探索快捷">
+            <button onClick={()=>{setView("split");setSheet("mini");document.getElementById("map-panel")?.scrollIntoView({block:"center"})}}>看地圖</button>
+            <button onClick={()=>{setActive((active+1)%list.length);setView("split");setSheet("half")}}>下一站</button>
+            <button onClick={()=>{setView("split");setSheet("full");requestAnimationFrame(()=>{const panel=document.querySelector<HTMLDetailsElement>("#rentals");if(panel){panel.open=true;panel.scrollIntoView({block:"start"})}})}}>看屋</button>
+            <button onClick={()=>go(4)}>查通勤</button>
+          </nav>
         </div>
       ) : page === 7 ? null : world.pending && page !== 4 && page !== 5 ? (
         <Skeleton />
@@ -1740,7 +1773,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
                       onClick={() => {
                         if (
                           confirm(
-                            "清除此裝置收藏、價格與個人落點，回到預設地點？",
+                            "清除此裝置收藏、看房筆記、進度、試算摘要、價格與個人落點，回到預設地點？獨立租屋物件與照片將保留，請在物件比較報告中另行刪除。",
                           )
                         )
                           favorite("clear");
@@ -1787,7 +1820,7 @@ function App({ shared, world }: { shared: Share | null; world: World }) {
           )}
           {page === 4 && (
             <Deferred name="通勤試辦">
-              <Commute places={places} />
+              <Commute places={places} pins={savedHomes.pins} />
             </Deferred>
           )}
           {page === 3 && (

@@ -310,15 +310,70 @@
   }
   body.printHomes
     :is(main, .journeys, .tripTable, .tripBudget, .fareRow)
-    > :not(.journeys, .tripTable, .tripBudget, .fareRow, .homeReport) {
+    > :not(
+      .journeys,
+      .tripTable,
+      .tripBudget,
+      .fareRow,
+      .homeReport,
+      .reportRanks
+    ) {
     display: none !important;
   }
   body.printHomes .tripBudget::before {
-    content: "CityScope ｜ 雙人選址報告 · 歷史班表試算，回程按去程估算（金額為新臺幣）";
+    content: "CityScope ｜ 雙人選址報告 · 歷史班表試算，首年支出不含可退押金（金額為新臺幣）";
     font-weight: bold;
   }
   body.printHomes .homeReport {
     break-inside: avoid;
+    color: black;
+  }
+}
+
+.familyPlan {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-block: 1rem;
+}
+.familyPlan select,
+.familyPlan input,
+.tripBudget select {
+  max-width: 100%;
+}
+.backLeg {
+  margin: 0.5rem 0;
+}
+.costStrip {
+  height: 10px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #d98a39;
+  print-color-adjust: exact;
+}
+.costStrip span {
+  display: block;
+  height: 100%;
+  background: #21766b;
+}
+.reportRanks {
+  border-left: 4px solid #21766b;
+  padding: 0.5rem;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body.printHomes .backLeg details {
+    display: none;
+  }
+  body.printHomes .homeReport {
+    border: 1px solid #456;
+    padding: 10pt;
+    font-size: 10pt;
+  }
+  body.printHomes .homeReport * {
     color: black;
   }
 }

@@ -167,6 +167,11 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
   const [title, setTitle] = useState("");
   const [timing, measure] = useState("");
   const generation = useRef(0);
+  // Only public grid centres belong here. Keep route and price calculations live.
+  const gridDetails = useMemo(
+    () => new Map<string, ReturnType<typeof spatial.inspect>>(),
+    [spatial],
+  );
   const lastKey = context.valid ? context.key : "";
   const keyNow = scopeKey(data, size, places, draft);
   const comparable =
@@ -452,9 +457,18 @@ export default function Recommend({ data, spatial, places, onCompare }: Props) {
           find && target ? find(p, n.time, n.mode).route(target) : null;
         const inspectStart = performance.now();
         tripMs += inspectStart - routeStart;
+        const gridKey = size ? n.area + ":" + size + ":" + p.id : "";
+        let details = gridKey ? gridDetails.get(gridKey) : undefined;
+        if (!details) {
+          details = spatial.inspect(p);
+          if (gridKey && details.foodStatus === "ready") {
+            if (gridDetails.size >= 2200) gridDetails.clear();
+            gridDetails.set(gridKey, details);
+          }
+        }
         out.push(
           cellFor(
-            spatial.inspect(p),
+            details,
             lib?.coords ?? null,
             trip && typeof trip !== "string" && !trip.estimated
               ? trip.seconds

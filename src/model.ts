@@ -63,10 +63,45 @@ export function inside([x, y]: XY, ring: XY[]) {
   }
   return hit;
 }
-function edgeDistance([x, y]: XY, rings: XY[][]) {
+// Adjacent segments usually occupy a small area. Cache immutable polygon
+// bounds and skip only blocks that cannot contain the closest projection.
+type Block = {
+  ring: XY[];
+  start: number;
+  end: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+const blocks = new WeakMap<XY[][], Block[]>();
+export function edgeDistance([x, y]: XY, rings: XY[][]) {
+  let parts = blocks.get(rings);
+  if (!parts) {
+    parts = [];
+    for (const ring of rings)
+      for (let start = 1; start < ring.length; start += 32) {
+        const end = Math.min(start + 32, ring.length);
+        let left = Infinity,
+          right = -Infinity,
+          top = -Infinity,
+          bottom = Infinity;
+        for (let j = start - 1; j < end; j++) {
+          const [u, v] = ring[j];
+          left = Math.min(left, u);
+          right = Math.max(right, u);
+          bottom = Math.min(bottom, v);
+          top = Math.max(top, v);
+        }
+        parts.push({ ring, start, end, left, right, top, bottom });
+      }
+    blocks.set(rings, parts);
+  }
   let min = Infinity;
-  for (const ring of rings)
-    for (let i = 1; i < ring.length; i++) {
+  for (const { ring, start, end, left, right, top, bottom } of parts) {
+    if (x + min < left || x - min > right || y + min < bottom || y - min > top)
+      continue;
+    for (let i = start; i < end; i++) {
       const [a, b] = ring[i - 1],
         dx = ring[i][0] - a,
         dy = ring[i][1] - b;
@@ -76,6 +111,7 @@ function edgeDistance([x, y]: XY, rings: XY[][]) {
       );
       min = Math.min(min, Math.hypot(x - a - t * dx, y - b - t * dy));
     }
+  }
   return min;
 }
 const bounds = new WeakMap<Data, [string, number, number, number, number][]>();

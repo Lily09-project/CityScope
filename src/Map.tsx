@@ -40,7 +40,17 @@ export default function MapPanel({
   const container = useRef<HTMLDivElement>(null),
     map = useRef<L.Map | null>(null);
   const [layers, setLayers] = useState<Kind[]>(["metro", "parks"]);
+  const [zoom, setZoom] = useState(15);
+  const [box, setBox] = useState<L.LatLngBounds>();
+  const [drawing, draw] = useState(false);
+  const corner = useRef<L.LatLng | null>(null);
+  const choosing = useRef(false);
+  const measuring=useRef(false)
+  const [measure,setMeasure]=useState<L.LatLng[]|null>(null)
+  const [minutes,setMinutes]=useState(0)
+  const [walkMessage,setWalkMessage]=useState("")
   const [heat, setHeat] = useState(false);
+  const [tone,setTone]=useState("day")
   const [street, setStreet] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -88,7 +98,41 @@ export default function MapPanel({
       }
     };
     container.current!.addEventListener("keydown", keyboard);
-    m.on("click", (e) => pin.current([e.latlng.lng, e.latlng.lat]));
+    m.on("zoomend", () => setZoom(m.getZoom()));
+    const rectangle = L.rectangle(m.getBounds(), {
+      color: "#067c64",
+      weight: 2,
+      dashArray: "6 4",
+      interactive: false,
+    });
+    m.on("click", (e) => {
+      if(measuring.current){
+        setMeasure(old=>old?.length===1?[old[0],e.latlng]:[e.latlng])
+        return
+      }
+      if (!choosing.current) {
+        pin.current([e.latlng.lng, e.latlng.lat]);
+        return;
+      }
+      if (!corner.current) {
+        corner.current = e.latlng;
+        rectangle.setBounds(L.latLngBounds(e.latlng, e.latlng)).addTo(m);
+        return;
+      }
+      setBox(L.latLngBounds(corner.current, e.latlng));
+      rectangle.remove();
+      corner.current = null;
+      choosing.current = false;
+      draw(false);
+    });
+    m.on("mousemove", (e) => {
+      if (corner.current)
+        rectangle.setBounds(L.latLngBounds(corner.current, e.latlng));
+    });
+    m.on("cancelbox", () => {
+      corner.current = null;
+      rectangle.remove();
+    });
     const obs = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width) m.invalidateSize({ animate: false });
     });
@@ -150,6 +194,42 @@ export default function MapPanel({
     const shown = points.filter(
       (p) => p.kind !== "pin" && layers.includes(p.kind),
     );
+    if (zoom < 14) {
+      for (const { dot } of dots.current.values()) dot.remove();
+      dots.current.clear();
+      const bins = new Map<string, Place[]>();
+      const group = L.layerGroup().addTo(m);
+      for (const p of shown) {
+        const xy = m.project(coords(p.ll), zoom),
+          key = Math.floor(xy.x / 62) + "," + Math.floor(xy.y / 62);
+        const bucket = bins.get(key) ?? [];
+        bucket.push(p);
+        bins.set(key, bucket);
+      }
+      for (const bucket of bins.values()) {
+        const center = L.latLngBounds(
+          bucket.map((p) => coords(p.ll)),
+        ).getCenter();
+        L.marker(center, {
+          keyboard: false,
+          title: bucket.length + " 個設施，按一下放大",
+          icon: L.divIcon({
+            className: "facilityCluster",
+            html: String(bucket.length),
+            iconSize: [36, 36],
+          }),
+        })
+          .addTo(group)
+          .on("click", () =>
+            choosing.current
+              ? m.fire("click", { latlng: center })
+              : m.setView(center, 14),
+          );
+      }
+      return () => {
+        group.remove();
+      };
+    }
     const ids = new Set(shown.map((p) => p.id));
     for (const [id, { dot }] of dots.current)
       if (!ids.has(id)) {
@@ -175,14 +255,15 @@ export default function MapPanel({
           .bindTooltip(node)
           .on("click", (e) => {
             L.DomEvent.stopPropagation(e.originalEvent);
-            pick.current(p);
+            if (choosing.current) m.fire("click", { latlng: e.latlng });
+            else pick.current(p);
           })
           .addTo(m);
         dot.options.bubblingMouseEvents = false;
         dots.current.set(p.id, { kind, dot });
       },
     );
-  }, [layers, points]);
+  }, [layers, points, zoom]);
   useEffect(() => {
     for (const { kind, dot } of dots.current.values()) {
       const alpha = opacity[kind] / 100;
@@ -238,7 +319,11 @@ export default function MapPanel({
           iconAnchor: [17, 40],
         }),
       });
-      marker.on("click", () => pick.current(p));
+      marker.on("click", () =>
+        choosing.current
+          ? map.current!.fire("click", { latlng: marker.getLatLng() })
+          : pick.current(p),
+      );
       marker.addTo(group);
       const icon = marker.getElement()!;
       icon.setAttribute(
@@ -295,11 +380,57 @@ export default function MapPanel({
       group.remove();
     };
   }, [points, heat, layers]);
+  useEffect(() => {
+    if (!box) return;
+    const area = L.rectangle(box, {
+      interactive: false,
+      color: "#078365",
+      weight: 2,
+      dashArray: "6 4",
+    }).addTo(map.current!);
+    return () => {
+      area.remove();
+    };
+  }, [box]);
+  useEffect(()=>{
+    if(!measure)return
+    const layer=L.layerGroup().addTo(map.current!)
+    for(const p of measure)L.circleMarker(p,{radius:6,color:"#723483",fillOpacity:1,interactive:false}).addTo(layer)
+    if(measure.length===2)L.polyline(measure,{color:"#723483",weight:4,dashArray:"6 4",interactive:false}).addTo(layer)
+    return ()=>{layer.remove()}
+  },[measure])
+  useEffect(()=>{
+    if(!minutes){setWalkMessage("");return}
+    let active=true
+    const layer=L.layerGroup().addTo(map.current!)
+    setWalkMessage("計算步行路網…")
+    void import("./walk.ts").then(m=>m.loadWalk()).then(graph=>{
+      if(!active)return
+      const cells=graph.from(selected.ll)?.grid().filter(c=>c.seconds<=minutes*60)??[]
+      for(const cell of cells)L.circleMarker(coords(cell.ll),{radius:6,fillOpacity:.75,weight:1,color:"#fff",fillColor:cell.seconds<=300?"#087c67":cell.seconds<=600?"#315ab3":"#954097",interactive:false}).addTo(layer)
+      setWalkMessage(cells.length?minutes+" 分鐘內 "+cells.length+" 格 · 綠 ≤5、藍 ≤10、紫 ≤15 分":"試辦路網內無可達格心")
+    }).catch(()=>{if(active)setWalkMessage("無法讀取步行路網")})
+    return ()=>{active=false;layer.remove()}
+  },[selected,minutes])
+  const matches = box
+    ? points.filter(
+        (p) =>
+          p.kind !== "pin" &&
+          layers.includes(p.kind) &&
+          box.contains(coords(p.ll)),
+      )
+    : [];
+  function cancel() {
+    map.current!.fire("cancelbox");
+    draw(false);
+    choosing.current = false;
+    setBox(undefined);
+  }
   return (
     <section id="map-panel" className="mapwrap" aria-label="生活圈地圖">
       <div
         ref={container}
-        className="map"
+        className="map" data-tone={tone}
         role="region"
         aria-label={
           (data.extension ? "雙北" : "臺北市") +
@@ -334,6 +465,8 @@ export default function MapPanel({
             role="group"
             aria-label="顯示圖層"
           >
+
+            <label>底圖配色<select value={tone} onChange={e=>setTone(e.target.value)}><option value="day">日間</option><option value="night">夜間</option><option value="bold">高對比</option></select></label>
             <label>
               <input
                 type="checkbox"
@@ -342,6 +475,7 @@ export default function MapPanel({
               />
               機能熱力圖
             </label>
+            <label>步行生活圈<select id="walkArea" value={minutes} onChange={e=>setMinutes(+e.target.value)}><option value={0}>關閉</option>{[5,10,15].map(n=><option key={n} value={n}>{n} 分鐘</option>)}</select></label>
             {heat && (
               <small>
                 每格 0.005°，統計勾選圖層的公開點位，空白可能缺資料。
@@ -384,6 +518,49 @@ export default function MapPanel({
           </div>
         )}
       </div>
+      <div className="boxSearch">
+        <button
+          aria-pressed={drawing}
+          onClick={() => {
+            measuring.current=false;setMeasure(null)
+            cancel();
+            if (!drawing && !box) {
+              draw(true);
+              choosing.current = true;
+              setOptions(false);
+            }
+          }}
+        >
+          {drawing ? "取消框選" : box ? "清除範圍" : "框選"}
+        </button>
+        <button id="ruler" aria-pressed={!!measure} onClick={()=>{cancel();measuring.current=!measure;setMeasure(measure?null:[])}}>{measure?"結束量距":"量距"}</button>
+        {measure&&<div role="status">{measure.length===2?"直線 "+Math.round(measure[0].distanceTo(measure[1]))+" 公尺":measure.length?"請點終點":"請點起點"}</div>}
+        {drawing && (
+          <div>
+            點選兩個對角
+            <br />
+            <button
+              onClick={() => {
+                cancel();
+                setBox(map.current!.getBounds());
+              }}
+            >
+              使用目前視野
+            </button>
+          </div>
+        )}
+        {box && (
+          <div>
+            <b>勾選圖層 · {matches.length} 處</b>
+            {matches.slice(0, 80).map((p) => (
+              <button key={p.id} onClick={() => onSelect(p)}>
+                {p.name}
+              </button>
+            ))}
+            {matches.length > 80 && <small>列出前 80 處，可縮小範圍。</small>}
+          </div>
+        )}
+      </div>
       <div className="mapbuttons">
         <button
           aria-label="回到選取點"
@@ -409,6 +586,7 @@ export default function MapPanel({
         </button>
       </div>
       <div className="key">
+        {minutes>0&&<span role="status" id="walkResult">{walkMessage}</span>}
         {heat && <span>每格點數 · 青 1–2　橙 3–5　紅 6+</span>}
         {kinds.map(
           (k, i) =>

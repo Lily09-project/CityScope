@@ -63,6 +63,10 @@ try {
       await page.getByLabel("A · " + name).fill(value);
     const report = el(".homeReport").first();
     assert.match(await report.innerText(), /25\.0%.*61,000 元.*21,000 元/);
+    assert.match(
+      await report.innerText(),
+      /可用月租 79,000 元.*首年支出 253,000 元/,
+    );
     await capture("rental-plan", ".fareRow");
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => {
@@ -80,6 +84,8 @@ try {
     if (width === 1280) {
       await page.evaluate(() => document.body.classList.add("printHomes"));
       assert(await report.isVisible());
+      assert(await el(".reportRanks").isVisible());
+      assert(await el(".costStrip").first().isVisible());
       assert(!(await el(".tripBudget input").first().isVisible()));
       const pdf = await page.pdf({ format: "A4" });
       assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");

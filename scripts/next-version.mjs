@@ -155,7 +155,7 @@ try {
     await page.getByLabel("目的地 第一人").selectOption({ index: 0 });
     await page.getByLabel("目的地 第二人").selectOption({ index: 1 });
     const result = page.locator(".tripTable");
-    assert.match(await result.locator("ol").innerText(), /較久一程/);
+    assert.match(await result.locator(":scope > ol").innerText(), /較久一程/);
     assert(
       (await result.locator(".commuteCandidate .commuteBar").count()) >= 2,
     );
@@ -181,7 +181,7 @@ try {
       ),
     );
     await page.getByLabel("優先縮小兩人時間差").check();
-    assert.match(await result.locator("ol").innerText(), /相差/);
+    assert.match(await result.locator(":scope > ol").innerText(), /相差/);
     await result.locator(".tripBudget > summary").click();
     await page.getByLabel("第一人單程費用").fill("10");
     await page.getByLabel("第二人單程費用").fill("20");
