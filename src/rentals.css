@@ -1,3 +1,96 @@
+.rentals .movePlan {
+  margin-top: 12px;
+  padding: 12px;
+  background: #589ba218;
+  border-radius: 12px;
+}
+.movePlan h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+.movePlan input {
+  width: 7rem;
+}
+.movePlan small {
+  display: block;
+  line-height: 1.6;
+}
+.rentals .movePlan button {
+  display: block;
+  max-width: 100%;
+  margin: 12px 0;
+}
+.pairSheet {
+  display: none;
+}
+@media print {
+  body.printPair > :not(.pairSheet) {
+    display: none !important;
+  }
+  body.printPair .pairSheet {
+    display: block;
+    color: #102d43;
+    background: white;
+    font-size: 11pt;
+    overflow-wrap: anywhere;
+    padding: 5mm;
+  }
+  .pairSheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .pairSheet :is(th, td) {
+    padding: 6px;
+    border-bottom: 1px solid #99abb5;
+    text-align: right;
+  }
+  .pairSheet tr th:first-child {
+    text-align: left;
+  }
+  .pairSheet :is(h1, h2) {
+    font-size: 16pt;
+  }
+}
+.rentalPair {
+  padding: 12px 8px;
+  border: 1px solid #748c9677;
+  border-radius: 12px;
+  margin-block: 12px;
+}
+.rentalPair > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rentalPair select {
+  width: 100%;
+}
+.rentalPair table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(12px, 3.3vw, 14px);
+  font-variant-numeric: tabular-nums;
+}
+.rentalPair caption {
+  padding: 8px;
+}
+.rentalPair :is(td, th) {
+  padding: 8px 2px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.rentalPair th:first-child {
+  width: 28%;
+  text-align: left;
+}
+.rentalPair tbody tr:nth-child(odd) {
+  background: #589ba218;
+}
+.rentalPair thead th {
+  background: #143d51;
+  color: #fff;
+}
 .rentals {
   border: 1px solid #71898075;
   scroll-margin-top: 110px;
@@ -111,5 +204,139 @@
   }
   .explore .boxSearch button#ruler {
     padding-inline: 7px;
+  }
+}
+.movePlan .stayPlan {
+  margin-top: 14px;
+  border-top: 1px solid #779b9b77;
+  font-variant-numeric: tabular-nums;
+}
+.movePlan .stayPlan input {
+  width: 100%;
+  min-width: 0;
+  accent-color: #00685d;
+}
+.stayPlan svg {
+  display: block;
+  height: auto;
+  width: 100%;
+  max-width: 540px;
+  margin: 12px auto;
+  border-radius: 12px;
+  background: #f7fcfb;
+  fill: #1c4146;
+  font: 14px sans-serif;
+}
+.stayLimits {
+  padding: 12px;
+  background: #699a9a15;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.stayLimits dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+  margin: 12px 0;
+}
+.stayLimits dd {
+  text-align: right;
+  margin: 0;
+  font-weight: 700;
+}
+.stayLimits a {
+  display: inline-block;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 8px 0;
+}
+.offerPlan {
+  margin-top: 14px;
+  border-top: 1px solid #779b9b77;
+  font-variant-numeric: tabular-nums;
+}
+.offerPlan p:not(:empty) {
+  padding: 10px;
+  border-left: 3px solid currentColor;
+  line-height: 1.7;
+  background: #699a9a15;
+}
+.offerPlan label {
+  flex-wrap: wrap;
+}
+.goalPlan {
+  padding: 12px;
+  margin-top: 14px;
+  border-radius: 12px;
+  background: #699a9a15;
+  font-variant-numeric: tabular-nums;
+}
+.goalPlan h3 {
+  margin-top: 0;
+}
+.goalPlan label {
+  flex-wrap: wrap;
+}
+.goalPlan p {
+  font-weight: 700;
+  line-height: 1.6;
+}
+.leaseOptions {
+  padding: 10px;
+  margin-top: 12px;
+  border: 1px solid #759398;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.leaseOptions summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.leaseOptions[open] summary {
+  margin-bottom: 10px;
+}
+.leaseOptions > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.rentals .movePlan .leaseOptions div button {
+  /* Keep the text and background readable throughout a selection change. */
+  transition: none;
+  margin: 0;
+  line-height: 1.6;
+  padding: 8px 4px;
+  white-space: normal;
+}
+.rentals .movePlan .leaseOptions button[aria-pressed="true"] {
+  color: white;
+  background: #14554c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.leaseOptions a {
+  display: inline-block;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.leaseOptions button small {
+  color: inherit;
+  font-size: 0.9em;
+}
+.leasePrint {
+  break-inside: avoid;
+}
+@media print {
+  body.printPair .pairSheet {
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+  .pairSheet :is(h1, h2, p) {
+    margin: 6pt 0;
   }
 }
