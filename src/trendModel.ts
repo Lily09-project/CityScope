@@ -30,6 +30,11 @@ export type Manifest = {
     }
   >;
 };
+/** Thousands separators and at most two decimals, without the slow start of Intl. */
+export function amount(n: number) {
+  const [whole, part] = String(Math.round(n * 100) / 100).split(".");
+  return whole.replace(/\B(?=(\d{3})+$)/g, ",") + (part ? "." + part : "");
+}
 type Kind = "a" | "c";
 /** Built with the shards by scripts/trends.py. "a" is purchases, "c" is rentals. */
 export type Quality = {

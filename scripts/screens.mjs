@@ -39,6 +39,10 @@ export async function show(page, url, screen) {
       .click();
     await page.locator(state === "costs" ? ".costTry" : ".study").waitFor();
   }
+  // A picture of the whole page would otherwise miss what is not laid out yet.
+  await page.addStyleTag({
+    content: "*{content-visibility:visible!important}",
+  });
   await page.evaluate(() =>
     document.querySelectorAll("details").forEach((d) => (d.open = true)),
   );

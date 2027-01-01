@@ -112,8 +112,23 @@ try {
         path: process.env.CAPTURE + "/trends-" + width + ".png",
         animations: "disabled",
         fullPage: true,
+        style: "*{content-visibility:visible!important}",
       });
   }
+  await page.setViewportSize({ width: 1440, height: 1040 });
+  assert.equal(await locate(".tr-fold[open]").count(), 3, "open on computers");
+  // Sections are laid out when they come near. That must not move the page.
+  await page.reload();
+  await locate(".tr-fold").nth(2).waitFor();
+  const full = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const guessed = await full();
+  await page.mouse.move(700, 700);
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(50);
+  }
+  assert(Math.abs((await full()) - guessed) < 40, "page height moved");
+  await page.evaluate(() => scrollTo(0, 0));
   await locate(".tr-panel button").first().click();
   for (const [city, n] of [
     ["新北市", 29],
@@ -230,6 +245,63 @@ try {
   assert.deepEqual([await kind.inputValue(), await age.inputValue()], pinned);
   await buy.getByRole("button", { name: /^移除/ }).click();
   await empty.getByText("請改選其他縣市").waitFor();
+  // Phones start with the long sections closed and pick the city from a list.
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  phone.setDefaultTimeout(13000);
+  phone.on("pageerror", (e) => errors.push(e.message));
+  await phone.goto(base + "#/trends");
+  const folds = phone.locator(".tr-fold");
+  await folds.nth(2).waitFor();
+  assert.equal(await phone.locator(".tr-fold[open]").count(), 0);
+  assert.equal(await phone.locator(".tr-fold table").count(), 0);
+  const tall = await phone.evaluate(
+    () => document.documentElement.scrollHeight,
+  );
+  assert(tall < 2600, "phone height " + tall);
+  assert.match(
+    await folds.nth(1).innerText(),
+    new RegExp("租賃約只登錄最後件數的 " + percent(quality.late.c.a[0])),
+  );
+  assert.equal(await phone.locator(".tr-cities").isVisible(), false);
+  const cities = phone.locator(".tr-city select");
+  assert.equal(await cities.locator("option").count(), 22);
+  for (const [i, tables] of [1, 2, 1].entries()) {
+    const summary = folds.nth(i).locator("summary");
+    assert((await summary.boundingBox()).height >= 44);
+    await summary.focus();
+    await phone.keyboard.press("Enter");
+    await folds.nth(i).locator("table").first().waitFor();
+    assert.equal(await folds.nth(i).locator("table").count(), tables);
+  }
+  // Closing one drops its table. The others stay open in the next city.
+  await folds.nth(2).locator("summary").click();
+  await phone.waitForFunction(
+    () => document.querySelectorAll(".tr-fold table").length === 3,
+  );
+  await cities.selectOption("高雄市");
+  await phone
+    .locator(".tr-grid h2")
+    .first()
+    .filter({ hasText: "高雄市" })
+    .waitFor();
+  assert.deepEqual(await folds.evaluateAll((l) => l.map((d) => d.open)), [
+    true,
+    true,
+    false,
+  ]);
+  assert(
+    await phone.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  );
+  // The download holds every quarter even while the table is closed.
+  await folds.first().locator("summary").click();
+  const saved = phone.waitForEvent("download");
+  await phone.getByRole("button", { name: "下載比較 CSV" }).click();
+  const rows = await readFile(await (await saved).path(), "utf8");
+  assert.equal(rows.match(/^"高雄市左營區","\d{3} Q\d"/gm).length, 11);
   // Without the reliability file the prices still show.
   const plain = await browser.newPage();
   await plain.route("**/trends/quality.json", (r) => r.abort());
@@ -250,7 +322,7 @@ try {
   await stale.locator(".tr-stats").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "22 cities, 368 districts, 9 widths, 4-way CSV, mismatched shard and retry passed",
+    "22 cities, 368 districts, 9 widths, 4-way CSV, phone sections, mismatched shard and retry passed",
     browser.version(),
   );
 } finally {
